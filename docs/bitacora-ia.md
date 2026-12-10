@@ -12,7 +12,7 @@ RutaClara se desarrolló con asistencia de herramientas de IA, pero las decision
 
 ### 1. Elección del eje
 
-**Requerimiento:** analizar los tres ejes del reto y recomendar el de mayor potencial según la rúbrica de evaluación (problema y diseño, ejecución y proceso, impacto y presentación).
+**Solicitud de Jorge:** analizar los tres ejes del reto y recomendar el de mayor potencial según la rúbrica de evaluación (problema y diseño, ejecución y proceso, impacto y presentación).
 
 **Respuesta de la IA:** recomendó el Eje 3, relacionado con la flota.
 
@@ -20,7 +20,7 @@ RutaClara se desarrolló con asistencia de herramientas de IA, pero las decision
 
 ### 2. Qué debía hacer la IA dentro de la app
 
-**Requerimiento:** definir funciones de IA que aporten valor real a la operación sin comprometer la confiabilidad del plan.
+**Solicitud de Jorge:** definir funciones de IA que aporten valor real a la operación sin comprometer la confiabilidad del plan.
 
 **Respuesta de la IA:** propuso cuatro usos de Gemini: convertir la solicitud escrita en datos, explicar cada decisión, redactar mensajes para pedir direcciones faltantes y un chat “¿y si…?” que recalcula el plan.
 
@@ -28,7 +28,7 @@ RutaClara se desarrolló con asistencia de herramientas de IA, pero las decision
 
 ### 3. Validación del caso oficial y correcciones
 
-**Requerimiento:** validar el caso oficial de Chalco a Cuautitlán Izcalli con pruebas automáticas de capacidad, caminata, hora de llegada y tiempo máximo a bordo.
+**Solicitud de Jorge:** validar el caso oficial de Chalco a Cuautitlán Izcalli con pruebas automáticas de capacidad, caminata, hora de llegada y tiempo máximo a bordo.
 
 **Hallazgo 1:** la primera versión calculó **127 minutos a bordo**, por encima del máximo de **120 minutos**. La prueba automática detectó la violación.
 
@@ -97,7 +97,7 @@ La clave de Gemini se guarda en `localStorage` y se envía a Google en las solic
 
 ## Ampliación a carga multimodal
 
-**Requerimiento:** ampliar el alcance para reflejar el portafolio completo de Traxión, que incluye transporte aéreo, marítimo y ferroviario además del terrestre.
+**Solicitud de Jorge:** ampliar el alcance para reflejar el portafolio completo de Traxión, que incluye transporte aéreo, marítimo y ferroviario además del terrestre.
 
 **Revisión y decisión:** se revisó la información pública de [traxion.global](https://traxion.global/). Sus servicios de carga incluyen logística aérea y marítima (TRAXION Logistics), intermodal ferroviario (V Modal), operación portuaria y transfronteriza (AFN), farmacéutica (Medistik), refrigerada y transfronteriza (Egoba), especializada y peligrosa (El Bisonte), y 3PL (Solistica). LiPU presta transporte de personal por carretera. Por eso se agregó **Carga multimodal** como módulo independiente para mercancías; el planeador de personal del Eje 1 conserva su alcance y comportamiento.
 
@@ -111,7 +111,7 @@ La clave de Gemini se guarda en `localStorage` y se envía a Google en las solic
 
 ## Backend en AWS e IA gratuita para la demo
 
-**Requerimiento:** contar con persistencia en la nube sobre AWS y con IA disponible en la demo pública sin costo de licencia ni claves expuestas en el navegador.
+**Solicitud de Jorge:** contar con persistencia en la nube sobre AWS y con IA disponible en la demo pública sin costo de licencia ni claves expuestas en el navegador.
 
 **Decisión:** se eligió DynamoDB para el historial y una Lambda con Function URL para la API, en `us-east-2` (Ohio). La política de AWS Organizations de la cuenta restringe las regiones disponibles. La función usa Gemini 2.5 Flash con la cuota gratuita disponible, sin exponer la clave al navegador: `GEMINI_API_KEY` se configura únicamente como variable de entorno de Lambda. Si el usuario proporciona su propia clave, la app conserva la conexión directa desde el navegador a Google; si no hay proxy disponible, los cálculos siguen funcionando localmente.
 
@@ -121,7 +121,7 @@ La clave de Gemini se guarda en `localStorage` y se envía a Google en las solic
 
 ## Disponibilidad de la IA y validación con QA
 
-**Requerimiento:** garantizar que la IA responda de forma consistente durante la demostración, aun ante límites de cuota o cambios en la disponibilidad de modelos.
+**Solicitud de Jorge:** garantizar que la IA responda de forma consistente durante la demostración, aun ante límites de cuota o cambios en la disponibilidad de modelos.
 
 **Hallazgos de QA:** las pruebas en navegador detectaron tres problemas: (1) el proxy no reenviaba el esquema de respuesta y una respuesta incompleta dejaba la pantalla en blanco; (2) la explicación de carga caía de forma intermitente al modo sin IA; (3) las claves nuevas de Gemini ya no tienen acceso a `gemini-2.5-flash` (HTTP 404).
 
