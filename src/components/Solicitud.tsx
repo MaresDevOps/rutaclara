@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { interpretarSolicitudIA } from '../ai/gemini';
 import { interpretarSolicitudLocal, type SolicitudInterpretada } from '../ai/parserLocal';
 import { LUGARES_CONOCIDOS } from '../data/ejemplo';
@@ -57,6 +57,14 @@ export function Solicitud({ escenario, iaActiva, onAplicar }: { escenario: Escen
   const [resultado, setResultado] = useState<{ s: SolicitudInterpretada; notas: string[]; ia: boolean } | null>(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [listaBase, setListaBase] = useState(escenario.colaboradores);
+
+  useEffect(() => {
+    const esRecorte =
+      escenario.colaboradores.length <= listaBase.length &&
+      escenario.colaboradores.every((c, i) => c === listaBase[i]);
+    if (!esRecorte) setListaBase(escenario.colaboradores);
+  }, [escenario.colaboradores, listaBase]);
 
   async function interpretar() {
     setCargando(true);
@@ -71,7 +79,7 @@ export function Solicitud({ escenario, iaActiva, onAplicar }: { escenario: Escen
       if ((e as Error).message) setError(`${(e as Error).message} Se usó el intérprete local.`);
       s = interpretarSolicitudLocal(texto);
     }
-    const { escenario: nuevo, notas } = aplicarSolicitud(escenario, s);
+    const { escenario: nuevo, notas } = aplicarSolicitud({ ...escenario, colaboradores: listaBase }, s);
     setResultado({ s, notas, ia });
     onAplicar(nuevo);
     setCargando(false);
