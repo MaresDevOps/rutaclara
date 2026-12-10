@@ -1,0 +1,175 @@
+import type { SolicitudInterpretada } from './parserLocal';
+
+const MODEL = 'gemini-2.5-flash';
+const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+const KEY_STORAGE = 'rutaclara.geminiKey';
+const TIMEOUT_MS = 20_000;
+
+export interface CambioEscenario {
+  horaEntrada?: string;
+  maxTiempoABordoMin?: number;
+  margenLlegadaMin?: number;
+  maxCaminataM?: number;
+  asientosReserva?: number;
+  factorTrafico?: number;
+  soloTipos?: string[];
+  disponibles?: Record<string, number>;
+  respuesta: string;
+}
+
+export function getGeminiKey(): string {
+  if (typeof window === 'undefined') return '';
+  return window.localStorage.getItem(KEY_STORAGE) ?? '';
+}
+
+export function setGeminiKey(key: string): void {
+  if (typeof window === 'undefined') throw new Error('La clave de Gemini solo se puede guardar en el navegador.');
+  window.localStorage.setItem(KEY_STORAGE, key.trim());
+}
+
+export function clearGeminiKey(): void {
+  if (typeof window !== 'undefined') window.localStorage.removeItem(KEY_STORAGE);
+}
+
+interface GeminiResponse {
+  candidates?: Array<{
+    content?: { parts?: Array<{ text?: string }> };
+  }>;
+  error?: { message?: string };
+}
+
+async function generar(
+  prompt: string,
+  sistema: string,
+  responseSchema?: object,
+): Promise<string> {
+  const key = getGeminiKey();
+  if (!key) throw new Error('Configura tu clave de Gemini para usar esta función.');
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const generationConfig: Record<string, unknown> = {
+      temperature: 0.2,
+      thinkingConfig: { thinkingBudget: 0 },
+    };
+    if (responseSchema) {
+      generationConfig.responseMimeType = 'application/json';
+      generationConfig.responseSchema = responseSchema;
+    }
+    const response = await fetch(`${ENDPOINT}?key=${encodeURIComponent(key)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: sistema }] },
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig,
+      }),
+    });
+
+    const payload = (await response.json().catch(() => ({}))) as GeminiResponse;
+    if (!response.ok) {
+      const reason =
+        response.status === 429
+          ? 'Cuota de Gemini agotada (HTTP 429)'
+          : `Error de Gemini (HTTP ${response.status})`;
+      throw new Error(`${reason}${payload.error?.message ? `: ${payload.error.message}` : ''}`);
+    }
+    const text = payload.candidates?.[0]?.content?.parts
+      ?.map((part) => part.text ?? '')
+      .join('')
+      .trim();
+    if (!text) throw new Error('Gemini devolvió una respuesta vacía.');
+    return text;
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new Error('La solicitud a Gemini superó el límite de 20 segundos.');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function generarTexto(prompt: string, sistema: string): Promise<string> {
+  return generar(prompt, sistema);
+}
+
+export async function generarJSON<T>(prompt: string, sistema: string, schema: object): Promise<T> {
+  const texto = await generar(prompt, sistema, schema);
+  try {
+    return JSON.parse(texto) as T;
+  } catch {
+    throw new Error('Gemini devolvió una respuesta que no es JSON válido.');
+  }
+}
+
+const solicitudSchema = {
+  type: 'OBJECT',
+  properties: {
+    colaboradores: { type: 'INTEGER' },
+    origen: { type: 'STRING' },
+    destino: { type: 'STRING' },
+    horaEntrada: { type: 'STRING' },
+    capacidades: { type: 'ARRAY', items: { type: 'INTEGER' } },
+    faltantes: { type: 'ARRAY', items: { type: 'STRING' } },
+  },
+  required: ['capacidades', 'faltantes'],
+};
+
+export async function interpretarSolicitudIA(texto: string): Promise<SolicitudInterpretada> {
+  return generarJSON<SolicitudInterpretada>(
+    texto,
+    'Interpreta solicitudes de transporte de personal en español. Devuelve solo los datos explícitos, normaliza las horas a HH:MM y enumera los asientos de cada tipo de unidad en capacidades.',
+    solicitudSchema,
+  );
+}
+
+export async function explicarPlanIA(planResumenJson: string): Promise<string> {
+  return generarTexto(
+    `Explica este resumen del plan:\n${planResumenJson}`,
+    'Responde en español claro y sencillo para un supervisor de operaciones de Traxión. Usa lenguaje llano, máximo 150 palabras. No inventes cifras ni datos que no estén en el JSON. Menciona los principales compromisos y riesgos del plan.',
+  );
+}
+
+export async function redactarMensajeIA(
+  nombre: string,
+  colonia: string,
+  pregunta: string,
+): Promise<string> {
+  return generarTexto(
+    `Nombre: ${nombre}\nColonia: ${colonia}\nPregunta para redactar: ${pregunta}`,
+    'Redacta un mensaje breve, amable y natural en español para WhatsApp, dirigido al colaborador por su nombre y solicitándole la dirección exacta para coordinar su transporte. No incluyas ni solicites datos personales adicionales a la dirección necesaria.',
+  );
+}
+
+const cambioSchema = {
+  type: 'OBJECT',
+  properties: {
+    horaEntrada: { type: 'STRING' },
+    maxTiempoABordoMin: { type: 'NUMBER' },
+    margenLlegadaMin: { type: 'NUMBER' },
+    maxCaminataM: { type: 'NUMBER' },
+    asientosReserva: { type: 'NUMBER' },
+    factorTrafico: { type: 'NUMBER' },
+    soloTipos: { type: 'ARRAY', items: { type: 'STRING', enum: ['van', 'bus'] } },
+    disponibles: {
+      type: 'OBJECT',
+      properties: { van: { type: 'INTEGER' }, bus: { type: 'INTEGER' } },
+    },
+    respuesta: { type: 'STRING' },
+  },
+  required: ['respuesta'],
+};
+
+export async function interpretarPreguntaQueSi(
+  pregunta: string,
+  contexto: string,
+): Promise<CambioEscenario> {
+  return generarJSON<CambioEscenario>(
+    `Contexto del escenario:\n${contexto}\n\nPregunta:\n${pregunta}`,
+    'Interpreta cambios hipotéticos para un escenario de transporte. Devuelve solo los campos que cambian, con horas HH:MM y tipos de flota identificados como van o bus. En respuesta escribe una sola oración en español que repita claramente el cambio solicitado. No inventes parámetros.',
+    cambioSchema,
+  );
+}
