@@ -10,7 +10,7 @@ export function ClaveGemini({ onCambio, onCerrar }: { onCambio: (activa: boolean
         <h3 className="text-base font-semibold">✨ Activar IA (Gemini)</h3>
         <p className="mt-1 text-sm text-slate-600">
           Pega tu clave de la API de Gemini. Se guarda <strong>solo en este navegador</strong> (localStorage) y se envía únicamente a Google.
-          Sin clave, RutaClara funciona igual con su intérprete local.
+          Si no agregas una clave, RutaClara usa Gemini desde AWS cuando está disponible; si no, conserva el modo local.
         </p>
         <a className="mt-1 inline-block text-xs text-marca-600 hover:underline" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
           Obtener una clave gratis en Google AI Studio →

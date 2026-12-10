@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getGeminiKey } from './ai/gemini';
+import { saludNube } from './api/nube';
 import { Asistente, resumenParaIA } from './components/Asistente';
 import { ClaveGemini } from './components/ClaveGemini';
 import { Colaboradores, descargar } from './components/Colaboradores';
+import { Historial } from './components/Historial';
 import { Mapa } from './components/Mapa';
 import { Multimodal } from './components/Multimodal';
 import { Preguntas } from './components/Preguntas';
@@ -36,10 +38,22 @@ export default function App() {
   const [estadoCalles, setEstadoCalles] = useState<'idle' | 'cargando' | 'error'>('idle');
   const [geometrias, setGeometrias] = useState<Record<string, LatLng[]>>({});
   const [seleccion, setSeleccion] = useState<string | null>(null);
-  const [iaActiva, setIaActiva] = useState(() => !!getGeminiKey());
+  const [iaClaveActiva, setIaClaveActiva] = useState(() => !!getGeminiKey());
+  const [iaAWSActiva, setIaAWSActiva] = useState(false);
+  const iaActiva = iaClaveActiva || iaAWSActiva;
   const [verClave, setVerClave] = useState(false);
   const [foco, setFoco] = useState<'todo' | 'origen'>('todo');
   const [seccion, setSeccion] = useState<'personal' | 'multimodal'>('personal');
+
+  useEffect(() => {
+    let vigente = true;
+    saludNube()
+      .then((estado) => vigente && setIaAWSActiva(estado.origen === 'nube' && estado.ia))
+      .catch(() => vigente && setIaAWSActiva(false));
+    return () => {
+      vigente = false;
+    };
+  }, []);
 
   const viaje: ModeloViaje = modo === 'calles' && viajeCalles ? viajeCalles : modeloEstimado;
   const plan = useMemo(() => planificar(escenario, viaje), [escenario, viaje]);
@@ -131,7 +145,7 @@ export default function App() {
               </>
             )}
             <Boton variante={iaActiva ? 'ia' : 'secundario'} onClick={() => setVerClave(true)}>
-              {iaActiva ? '✨ IA activa' : '✨ Activar IA'}
+              {iaClaveActiva ? '✨ IA activa' : iaAWSActiva ? '✨ IA activa (AWS)' : '✨ Activar IA'}
             </Boton>
             {seccion === 'personal' && (
               <>
@@ -149,6 +163,18 @@ export default function App() {
           <Solicitud escenario={escenario} iaActiva={iaActiva} onAplicar={aplicar} />
           <Reglas escenario={escenario} onCambio={aplicar} />
           <Colaboradores escenario={escenario} plan={plan} onCambio={aplicar} />
+          <Historial
+            tipo="personal"
+            nombrePlan={escenario.nombre}
+            datos={escenario}
+            resumen={{
+              unidades: plan.resumen.unidades,
+              paradas: plan.resumen.paradas,
+              maxBordo: plan.resumen.maxABordoMin,
+              costo: plan.resumen.costoTotal,
+            }}
+            onCargar={(datos) => aplicar(datos as Escenario)}
+          />
           <Boton variante="fantasma" className="w-full text-xs" onClick={() => aplicar(escenarioEjemplo())}>↺ Restablecer caso del reto</Boton>
         </aside>
 
@@ -182,7 +208,7 @@ export default function App() {
       ) : (
         <Multimodal iaActiva={iaActiva} />
       )}
-      {verClave && <ClaveGemini onCambio={setIaActiva} onCerrar={() => setVerClave(false)} />}
+      {verClave && <ClaveGemini onCambio={setIaClaveActiva} onCerrar={() => setVerClave(false)} />}
     </div>
   );
 }

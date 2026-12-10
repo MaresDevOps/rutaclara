@@ -2,6 +2,7 @@ import L from 'leaflet';
 import { useEffect, useMemo, useState } from 'react';
 import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet';
 import { generarTexto } from '../ai/gemini';
+import { Historial } from './Historial';
 import { NODOS } from '../data/nodos';
 import type { LatLng } from '../domain/types';
 import {
@@ -282,6 +283,22 @@ export function Multimodal({ iaActiva }: { iaActiva: boolean }) {
             ))}
           </div>
         </Tarjeta>
+        <Historial
+          tipo="carga"
+          nombrePlan={vista?.firma ?? 'Envío multimodal'}
+          datos={envio}
+          resumen={{
+            firma: plan.elegido?.firma ?? 'Sin ruta disponible',
+            horas: plan.elegido?.horas ?? 0,
+            costo: plan.elegido?.costo ?? 0,
+          }}
+          onCargar={(datos) => {
+            setEnvio(datos as Envio);
+            setFirmaVista(null);
+            setExplicacion(null);
+            setModoSinIA(false);
+          }}
+        />
       </aside>
 
       <div className="min-w-0 space-y-4">

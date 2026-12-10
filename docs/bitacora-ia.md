@@ -107,3 +107,13 @@ La clave de Gemini se guarda en `localStorage` y se envía a Google en las solic
 > Eres analista de logística de Traxión. Explica en español claro, en máximo 5 viñetas, por qué el motor eligió esta ruta de carga y qué riesgos vigilar. No cambies cifras ni inventes datos: usa solo el JSON.
 
 **Datos enviados a Gemini:** solo el resumen del envío (origen y destino, peso, volumen, plazo, tipo y prioridad), el itinerario elegido sin geometrías, métricas resumidas de alternativas y la razón del motor. No se envían nombres, direcciones, identificadores ni otros datos personales. Si Gemini no está activo o falla, la interfaz muestra la razón y las advertencias locales con la insignia “Modo sin IA”.
+
+## Backend en AWS e IA gratuita para la demo
+
+**Solicitud de Jorge:** que el proyecto sea “todo funcional con una base de datos… AWS” y use una IA gratuita.
+
+**Decisión:** se eligió DynamoDB para el historial y una Lambda con Function URL para la API, en `us-east-2` (Ohio). La política de AWS Organizations de la cuenta restringe las regiones disponibles. La función usa Gemini 2.5 Flash con la cuota gratuita disponible, sin exponer la clave al navegador: `GEMINI_API_KEY` se configura únicamente como variable de entorno de Lambda. Si el usuario proporciona su propia clave, la app conserva la conexión directa desde el navegador a Google; si no hay proxy disponible, los cálculos siguen funcionando localmente.
+
+**Datos guardados y duración:** la demo almacena el escenario personal completo (incluidos nombres y direcciones ficticios), o el envío de carga, junto con un resumen de indicadores. Cada elemento incluye un TTL configurado para 30 días. No usar datos personales reales: la Function URL es pública y CORS no sustituye autenticación o autorización. Las claves AWS y de Gemini se entregan al proceso de despliegue mediante variables de entorno; no se guardan en el repositorio.
+
+**Arquitectura:** GitHub Pages llama a Lambda para guardar, consultar y borrar planes, y Lambda accede a DynamoDB. La ruta `/ia` hace de proxy a Gemini cuando el usuario no tiene una clave propia. Si AWS no está configurado o la API falla, el historial usa `localStorage` (`rutaclara.planes`). La reserva de cinco ejecuciones simultáneas reduce el riesgo de exceder límites durante la demo; no es un control de autenticación ni una garantía de costo.

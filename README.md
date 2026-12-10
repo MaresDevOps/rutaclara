@@ -265,3 +265,47 @@ Los resultados de esta tabla se obtuvieron ejecutando `planificarCarga` con los 
 **Equipo RutaClara · Hackatón Bécalos Traxión Tech Challenge, Eje 1.**
 
 Consulta la [bitácora de uso de IA](docs/bitacora-ia.md) para conocer las decisiones, los límites y los datos que se envían a servicios externos.
+
+## Arquitectura en AWS
+
+La demo guarda planes en DynamoDB y ofrece Gemini 2.5 Flash mediante una Lambda. GitHub Pages consume la URL pública de la función desde `VITE_API_URL`; si no hay conexión con AWS, el historial usa `localStorage`.
+
+```mermaid
+flowchart LR
+  UI[App React en GitHub Pages] -->|VITE_API_URL| URL[Lambda Function URL pública]
+  URL --> API[Lambda Node.js 22 · rutaclara-api]
+  API --> DB[(DynamoDB · rutaclara-planes)]
+  API -->|si hay clave en Lambda| GEM[Gemini 2.5 Flash]
+  UI -->|respaldo cuando AWS no responde| LS[localStorage · rutaclara.planes]
+```
+
+### Rutas de la API
+
+| Método y ruta | Uso |
+| --- | --- |
+| `GET /salud` | Estado de API, tabla y disponibilidad de IA proxy. |
+| `GET /planes?tipo=personal\|carga` | Últimos 20 planes de ese tipo, sin el escenario completo. |
+| `GET /planes/{id}?tipo=personal\|carga` | Recupera un escenario o envío completo. |
+| `POST /planes` | Guarda `{tipo, nombre, resumen, datos}`. |
+| `DELETE /planes/{id}?tipo=personal\|carga` | Elimina un plan. |
+| `POST /ia` | Envía `{prompt, sistema?, json?}` a Gemini desde Lambda; límite de 12,000 caracteres para `prompt`. |
+
+La tabla `rutaclara-planes` usa `pk` (String) para `tipo` (`personal` o `carga`) y `sk` (String) para el identificador `id`. Conserva `nombre`, `creado`, `resumen` y `datos`; `ttl` almacena la fecha de expiración Unix, 30 días después de guardar. Las consultas de historial ordenan por `sk` descendente y devuelven hasta 20 resultados. La función reserva hasta **5 ejecuciones simultáneas** cuando la cuota de la cuenta lo permite.
+
+La Function URL permite CORS desde `https://maresdevops.github.io`, `http://localhost:5173` y `http://localhost:4173`, para `GET`, `POST` y `DELETE`, con `content-type`. CORS permite que el navegador del demo lea las respuestas; **no autentica clientes ni protege la URL pública**.
+
+### Despliegue
+
+Se requiere Node.js 20 o superior y credenciales AWS con permisos para DynamoDB, IAM y Lambda en `us-east-2` (Ohio). La política de la organización de esta cuenta restringe las regiones disponibles. Exporta `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION=us-east-2` y `GEMINI_API_KEY` en el entorno local; no escribas los valores secretos en archivos ni en el repositorio. Después ejecuta:
+
+```sh
+node infra/aws/deploy.mjs
+```
+
+El script crea o actualiza la tabla, el TTL, el rol y sus permisos mínimos, la función, la concurrencia y la Function URL. Escribe la URL sin barra final en `.env.production`; vuelve a compilar y publicar GitHub Pages para que el frontend use la API. Para redespliegues, vuelve a ejecutar el mismo comando.
+
+El costo de una demo pequeña **puede** mantenerse cerca de las cuotas gratuitas de AWS y Gemini 2.5 Flash, pero no está garantizado: consulta los límites vigentes y los cargos de tu cuenta. La función pública no tiene autenticación ni limitación por usuario; una aplicación operativa necesita identidad, autorización y controles de abuso.
+
+### Privacidad de la demo
+
+Los escenarios guardados contienen nombres y direcciones ficticios del caso del hackatón. Se almacenan en DynamoDB con expiración configurada a 30 días; DynamoDB puede tardar en eliminar físicamente los registros vencidos. La clave del proxy de Gemini vive solo en las variables de entorno de Lambda, no en GitHub Pages ni en el repositorio. Si se configura una clave propia en el navegador, esa ruta directa se envía a Google. **No guardes información personal real en esta demo**: la URL es pública y CORS no es un control de acceso.
