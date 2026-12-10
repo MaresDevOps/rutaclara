@@ -36,8 +36,13 @@ export function aplicarSolicitud(esc: Escenario, s: SolicitudInterpretada): { es
       nuevo = { ...nuevo, planta: { nombre: `Planta ${clave}`, ubicacion: LUGARES_CONOCIDOS[clave] } };
     }
   }
-  if (s.colaboradores && s.colaboradores !== esc.colaboradores.length) {
-    notas.push(`La solicitud dice ${s.colaboradores} colaboradores y la lista cargada tiene ${esc.colaboradores.length}. Confirma la lista antes de publicar.`);
+  if (Number.isInteger(s.colaboradores) && s.colaboradores! > 0) {
+    if (s.colaboradores! < esc.colaboradores.length) {
+      nuevo.colaboradores = esc.colaboradores.slice(0, s.colaboradores);
+      notas.push(`Se planea con los primeros ${s.colaboradores} colaboradores de la lista cargada (${esc.colaboradores.length}).`);
+    } else if (s.colaboradores! > esc.colaboradores.length) {
+      notas.push(`La solicitud dice ${s.colaboradores} colaboradores y la lista cargada tiene ${esc.colaboradores.length}. Confirma la lista antes de publicar.`);
+    }
   }
   const origen = s.origen && normal(s.origen);
   const colaboradoresCoinciden = origen && esc.colaboradores.some((c) => normal(`${c.direccion} ${c.colonia}`).includes(origen));

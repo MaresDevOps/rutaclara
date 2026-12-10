@@ -43,3 +43,35 @@ describe('advertencia de origen en la solicitud', () => {
     );
   });
 });
+
+describe('cantidad de colaboradores en la solicitud', () => {
+  it('planea con los primeros N colaboradores cuando la lista cargada es mayor', () => {
+    const base = escenarioEjemplo();
+    const resultado = aplicarSolicitud(base, {
+      colaboradores: 30,
+      horaEntrada: '07:00',
+      capacidades: [10, 20],
+      faltantes: [],
+    });
+
+    expect(resultado.escenario.colaboradores).toHaveLength(30);
+    expect(resultado.escenario.colaboradores).toEqual(base.colaboradores.slice(0, 30));
+    expect(resultado.notas).toContain(
+      'Se planea con los primeros 30 colaboradores de la lista cargada (52).',
+    );
+  });
+
+  it('conserva la lista cargada y advierte si la solicitud pide más personas', () => {
+    const base = escenarioEjemplo();
+    const resultado = aplicarSolicitud(base, {
+      colaboradores: 60,
+      capacidades: [],
+      faltantes: [],
+    });
+
+    expect(resultado.escenario.colaboradores).toHaveLength(52);
+    expect(resultado.notas).toContain(
+      'La solicitud dice 60 colaboradores y la lista cargada tiene 52. Confirma la lista antes de publicar.',
+    );
+  });
+});

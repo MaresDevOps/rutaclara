@@ -131,7 +131,7 @@ describe('API Lambda de RutaClara', () => {
       schema,
     }));
     expect(response.statusCode).toBe(200);
-    expect(json(response)).toEqual({ texto: 'Respuesta de prueba' });
+    expect(json(response)).toEqual({ texto: 'Respuesta de prueba', modelo: 'gemini-2.5-flash' });
     expect(fetchFn).toHaveBeenCalledWith(
       'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
       expect.objectContaining({
@@ -157,21 +157,30 @@ describe('API Lambda de RutaClara', () => {
     const response = await api(evento('POST', '/ia', { prompt: 'hola' }));
 
     expect(response.statusCode).toBe(200);
-    expect(json(response)).toEqual({ texto: 'Respuesta recuperada' });
+    expect(json(response)).toEqual({ texto: 'Respuesta recuperada', modelo: 'gemini-3.5-flash-lite' });
     expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(fetchFn.mock.calls[0][0]).toContain('/models/gemini-2.5-flash:generateContent');
+    expect(fetchFn.mock.calls[1][0]).toContain('/models/gemini-3.5-flash-lite:generateContent');
     expect(fetchFn.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('devuelve 502 después de reintentar dos respuestas 429', async () => {
+  it('intenta cada modelo una vez antes de recurrir a Bedrock', async () => {
     const fetchFn = vi.fn()
       .mockResolvedValueOnce({ ok: false, status: 429 })
+      .mockResolvedValueOnce({ ok: false, status: 429 })
       .mockResolvedValueOnce({ ok: false, status: 429 });
-    const api = crearHandler(clienteFalso(), fetchFn, { GEMINI_API_KEY: 'clave-de-prueba' });
+    const bedrockClient = {
+      send: vi.fn(async () => ({
+        output: { message: { content: [{ text: 'Respuesta de Bedrock' }] } },
+      })),
+    };
+    const api = crearHandler(clienteFalso(), fetchFn, { GEMINI_API_KEY: 'clave-de-prueba' }, bedrockClient);
     const response = await api(evento('POST', '/ia', { prompt: 'hola' }));
 
-    expect(response.statusCode).toBe(502);
-    expect(json(response)).toEqual({ error: 'Gemini respondió con HTTP 429.' });
-    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(response.statusCode).toBe(200);
+    expect(json(response)).toEqual({ texto: 'Respuesta de Bedrock', modelo: 'amazon.nova-lite' });
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+    expect(bedrockClient.send).toHaveBeenCalledTimes(1);
   });
 
   it('reintenta una falla de red', async () => {
@@ -186,7 +195,7 @@ describe('API Lambda de RutaClara', () => {
     const response = await api(evento('POST', '/ia', { prompt: 'hola' }));
 
     expect(response.statusCode).toBe(200);
-    expect(json(response)).toEqual({ texto: 'Respuesta recuperada' });
+    expect(json(response)).toEqual({ texto: 'Respuesta recuperada', modelo: 'gemini-3.5-flash-lite' });
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });
 
@@ -206,18 +215,47 @@ describe('API Lambda de RutaClara', () => {
     const response = await api(evento('POST', '/ia', { prompt: 'hola' }));
 
     expect(response.statusCode).toBe(200);
-    expect(json(response)).toEqual({ texto: 'Respuesta recuperada' });
+    expect(json(response)).toEqual({ texto: 'Respuesta recuperada', modelo: 'gemini-3.5-flash-lite' });
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });
 
-  it('no reintenta errores 400 de Gemini', async () => {
-    const fetchFn = vi.fn().mockResolvedValue({ ok: false, status: 400 });
-    const api = crearHandler(clienteFalso(), fetchFn, { GEMINI_API_KEY: 'clave-de-prueba' });
-    const response = await api(evento('POST', '/ia', { prompt: 'hola' }));
+  it('permite forzar Bedrock solo con la variable de diagnóstico habilitada', async () => {
+    const fetchFn = vi.fn();
+    const bedrockClient = {
+      send: vi.fn(async () => ({
+        output: { message: { content: [{ text: '```json\n{"respuesta":"Listo"}\n```' }] } },
+      })),
+    };
+    const schema = { type: 'OBJECT', properties: { respuesta: { type: 'STRING' } } };
+    const api = crearHandler(clienteFalso(), fetchFn, { DEBUG_BEDROCK: '1' }, bedrockClient);
+    const response = await api(evento('POST', '/ia', {
+      prompt: 'hola',
+      sistema: 'Responde breve.',
+      json: true,
+      schema,
+      forzarBedrock: true,
+    }));
 
-    expect(response.statusCode).toBe(502);
-    expect(json(response)).toEqual({ error: 'Gemini respondió con HTTP 400.' });
-    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(response.statusCode).toBe(200);
+    expect(json(response)).toEqual({ texto: '{"respuesta":"Listo"}', modelo: 'amazon.nova-lite' });
+    expect(fetchFn).not.toHaveBeenCalled();
+    const comando = bedrockClient.send.mock.calls[0][0];
+    expect(comando.input.modelId).toBe('us.amazon.nova-lite-v1:0');
+    expect(comando.input.system.map(({ text }) => text).join('\n')).toContain(JSON.stringify(schema));
+  });
+
+  it('ignora forzarBedrock cuando el modo de diagnóstico está deshabilitado', async () => {
+    const fetchFn = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: 'Gemini normal' }] } }] }),
+    }));
+    const bedrockClient = { send: vi.fn() };
+    const api = crearHandler(clienteFalso(), fetchFn, { GEMINI_API_KEY: 'clave-de-prueba' }, bedrockClient);
+    const response = await api(evento('POST', '/ia', { prompt: 'hola', forzarBedrock: true }));
+
+    expect(response.statusCode).toBe(200);
+    expect(json(response)).toEqual({ texto: 'Gemini normal', modelo: 'gemini-2.5-flash' });
+    expect(bedrockClient.send).not.toHaveBeenCalled();
   });
 
   it.each([

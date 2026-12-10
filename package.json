@@ -20,6 +20,7 @@
     "react-leaflet": "^5.0.0"
   },
   "devDependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1188.0",
     "@aws-sdk/client-dynamodb": "^3.1188.0",
     "@aws-sdk/client-iam": "^3.1188.0",
     "@aws-sdk/client-lambda": "^3.1188.0",

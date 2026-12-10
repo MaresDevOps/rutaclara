@@ -121,11 +121,21 @@ async function asegurarRol(tableArn) {
     PolicyName: POLICY,
     PolicyDocument: JSON.stringify({
       Version: '2012-10-17',
-      Statement: [{
-        Effect: 'Allow',
-        Action: ['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:Query', 'dynamodb:DeleteItem'],
-        Resource: tableArn,
-      }],
+      Statement: [
+        {
+          Effect: 'Allow',
+          Action: ['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:Query', 'dynamodb:DeleteItem'],
+          Resource: tableArn,
+        },
+        {
+          Effect: 'Allow',
+          Action: 'bedrock:InvokeModel',
+          Resource: [
+            'arn:aws:bedrock:*::foundation-model/*',
+            'arn:aws:bedrock:*:060622564696:inference-profile/*',
+          ],
+        },
+      ],
     }),
   }));
   return rol.Arn;
@@ -153,7 +163,13 @@ async function paqueteLambda() {
 
 async function asegurarFuncion(roleArn) {
   const codigo = await paqueteLambda();
-  const entorno = { Variables: { TABLA: TABLE, GEMINI_API_KEY: process.env.GEMINI_API_KEY ?? '' } };
+  const entorno = {
+    Variables: {
+      TABLA: TABLE,
+      GEMINI_API_KEY: process.env.GEMINI_API_KEY ?? '',
+      ...(process.env.DEBUG_BEDROCK === '1' ? { DEBUG_BEDROCK: '1' } : {}),
+    },
+  };
   const crear = new CreateFunctionCommand({
     FunctionName: FUNCTION,
     Runtime: 'nodejs22.x',

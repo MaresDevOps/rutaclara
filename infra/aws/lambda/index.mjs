@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
   DeleteCommand,
@@ -10,14 +11,12 @@ import {
 
 const DAY_SECONDS = 24 * 60 * 60;
 const BODY_LIMIT = 200 * 1024;
-const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
-const GEMINI_REINTENTABLES = new Set([429, 500, 502, 503, 504]);
+const GEMINI_MODELOS = ['gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
+const MODELO_BEDROCK = 'us.amazon.nova-lite-v1:0';
+const LIMITE_IA_MS = 22_000;
+const TIMEOUT_GEMINI_MS = 6_000;
 const TIPOS = new Set(['personal', 'carga']);
-
-function esErrorDeRed(error) {
-  return error instanceof TypeError ||
-    (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name));
-}
 
 function respuesta(statusCode, body) {
   return {
@@ -50,7 +49,38 @@ function errorInterno() {
   return respuesta(500, { error: 'No fue posible completar la solicitud.' });
 }
 
-export function crearHandler(doc, fetchFn = fetch, env = process.env) {
+async function generarConBedrock(bedrock, prompt, sistema, json, schema, limite) {
+  const restante = limite - Date.now();
+  if (restante <= 0) throw new Error('TimeoutError');
+  const instrucciones = [sistema].filter(Boolean);
+  if (json || schema !== undefined) {
+    instrucciones.push(schema !== undefined
+      ? `Responde solo con JSON válido que cumpla este esquema: ${JSON.stringify(schema)}`
+      : 'Responde solo con JSON válido.');
+  }
+  const result = await bedrock.send(new ConverseCommand({
+    modelId: MODELO_BEDROCK,
+    ...(instrucciones.length ? { system: instrucciones.map((text) => ({ text })) } : {}),
+    messages: [{ role: 'user', content: [{ text: prompt }] }],
+    inferenceConfig: { temperature: 0.2 },
+  }), { abortSignal: AbortSignal.timeout(Math.min(restante, TIMEOUT_GEMINI_MS)) });
+  const texto = result.output?.message?.content
+    ?.map((parte) => parte.text ?? '')
+    .join('')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '')
+    .trim();
+  if (!texto) throw new Error('Bedrock devolvió una respuesta vacía.');
+  return texto;
+}
+
+export function crearHandler(
+  doc,
+  fetchFn = fetch,
+  env = process.env,
+  bedrockClient = new BedrockRuntimeClient({ region: 'us-east-2' }),
+) {
   const tabla = env.TABLA || 'rutaclara-planes';
 
   return async function handler(event = {}) {
@@ -131,7 +161,7 @@ export function crearHandler(doc, fetchFn = fetch, env = process.env) {
     if (metodo === 'POST' && ruta === '/ia') {
       const cuerpo = parsearCuerpo(event);
       if (cuerpo.error) return cuerpo.error;
-      const { sistema, prompt, json, schema } = cuerpo.valor ?? {};
+      const { sistema, prompt, json, schema, forzarBedrock } = cuerpo.valor ?? {};
       if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 12_000) {
         return respuesta(400, { error: 'prompt debe ser texto no vacío de hasta 12,000 caracteres.' });
       }
@@ -140,6 +170,9 @@ export function crearHandler(doc, fetchFn = fetch, env = process.env) {
       }
       if (json !== undefined && typeof json !== 'boolean') {
         return respuesta(400, { error: 'json debe ser booleano.' });
+      }
+      if (forzarBedrock !== undefined && typeof forzarBedrock !== 'boolean') {
+        return respuesta(400, { error: 'forzarBedrock debe ser booleano.' });
       }
       if (schema !== undefined) {
         const esObjetoPlano = typeof schema === 'object' &&
@@ -156,73 +189,66 @@ export function crearHandler(doc, fetchFn = fetch, env = process.env) {
           return respuesta(400, { error: 'schema debe ser un objeto JSON de hasta 4,000 caracteres.' });
         }
       }
-      if (!env.GEMINI_API_KEY) return respuesta(503, { error: 'La IA no está configurada en el servidor.' });
+      const forzarBedrockDebug = forzarBedrock === true && env.DEBUG_BEDROCK === '1';
+      if (!env.GEMINI_API_KEY && !forzarBedrockDebug) {
+        return respuesta(503, { error: 'La IA no está configurada en el servidor.' });
+      }
+      const limite = Date.now() + LIMITE_IA_MS;
+      let ultimoEstadoGemini = 'network';
 
-      const payload = {
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.2,
-          thinkingConfig: { thinkingBudget: 0 },
-          ...(json || schema !== undefined ? { responseMimeType: 'application/json' } : {}),
-          ...(schema !== undefined ? { responseSchema: schema } : {}),
-        },
-        ...(sistema ? { systemInstruction: { parts: [{ text: sistema }] } } : {}),
-      };
-      for (let intento = 1; intento <= 2; intento += 1) {
-        let upstream;
-        try {
-          upstream = await fetchFn(GEMINI_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-            signal: AbortSignal.timeout(8_000),
-            body: JSON.stringify(payload),
-          });
-        } catch (error) {
-          const reintentable = esErrorDeRed(error);
-          console.error({ status: 'network', attempt: intento });
-          if (reintentable && intento < 2) {
-            await new Promise((resolve) => setTimeout(resolve, 600));
-            continue;
-          }
-          return respuesta(502, { error: 'No fue posible conectar con Gemini.' });
-        }
-
-        if (!upstream.ok) {
-          console.error({ status: upstream.status, attempt: intento });
-          if (GEMINI_REINTENTABLES.has(upstream.status) && intento < 2) {
-            await new Promise((resolve) => setTimeout(resolve, 600));
-            continue;
-          }
-          return respuesta(502, { error: `Gemini respondió con HTTP ${upstream.status}.` });
-        }
-
-        let resultado;
-        try {
-          resultado = await upstream.json();
-        } catch (error) {
-          if (esErrorDeRed(error)) {
-            console.error({ status: upstream.status ?? 'network', attempt: intento });
-            if (intento < 2) {
-              await new Promise((resolve) => setTimeout(resolve, 600));
+      if (!forzarBedrockDebug) {
+        for (const model of GEMINI_MODELOS) {
+          const restante = limite - Date.now();
+          if (restante <= 0) break;
+          const payload = {
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.2,
+              ...(model.startsWith('gemini-2.5') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+              ...(json || schema !== undefined ? { responseMimeType: 'application/json' } : {}),
+              ...(schema !== undefined ? { responseSchema: schema } : {}),
+            },
+            ...(sistema ? { systemInstruction: { parts: [{ text: sistema }] } } : {}),
+          };
+          try {
+            const upstream = await fetchFn(`${GEMINI_URL}/${model}:generateContent`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+              signal: AbortSignal.timeout(Math.min(TIMEOUT_GEMINI_MS, restante)),
+              body: JSON.stringify(payload),
+            });
+            if (!upstream.ok) {
+              ultimoEstadoGemini = upstream.status;
+              console.error({ provider: 'gemini', model, status: upstream.status });
               continue;
             }
-          } else {
-            console.error({ status: upstream.status ?? 'unknown', attempt: intento });
+            const resultado = await upstream.json();
+            const texto = resultado?.candidates?.[0]?.content?.parts?.map((parte) => parte.text ?? '').join('').trim();
+            if (!texto) {
+              ultimoEstadoGemini = 'empty';
+              console.error({ provider: 'gemini', model, status: 'empty' });
+              continue;
+            }
+            return respuesta(200, { texto, modelo: model });
+          } catch (error) {
+            ultimoEstadoGemini = error instanceof Error ? error.name : 'network';
+            console.error({ provider: 'gemini', model, status: ultimoEstadoGemini });
           }
-          return respuesta(502, { error: 'No fue posible conectar con Gemini.' });
         }
-        const texto = resultado?.candidates?.[0]?.content?.parts?.map((parte) => parte.text ?? '').join('').trim();
-        if (!texto) {
-          console.error({ status: upstream.status ?? 200, attempt: intento });
-          if (intento < 2) {
-            await new Promise((resolve) => setTimeout(resolve, 600));
-            continue;
-          }
-          return respuesta(502, { error: 'Gemini devolvió una respuesta vacía.' });
-        }
-        return respuesta(200, { texto });
       }
-      return respuesta(502, { error: 'No fue posible conectar con Gemini.' });
+
+      try {
+        const texto = await generarConBedrock(bedrockClient, prompt, sistema, json, schema, limite);
+        return respuesta(200, { texto, modelo: 'amazon.nova-lite' });
+      } catch (error) {
+        const estado = error instanceof Error ? error.name : 'Error';
+        console.error({ provider: 'bedrock', status: estado });
+        return respuesta(502, {
+          error: forzarBedrockDebug
+            ? `Bedrock respondió con ${estado}.`
+            : `No fue posible generar una respuesta de IA. Gemini: ${ultimoEstadoGemini}; Bedrock: ${estado}.`,
+        });
+      }
     }
 
     const coincidencia = ruta.match(/^\/planes\/([^/]+)$/);

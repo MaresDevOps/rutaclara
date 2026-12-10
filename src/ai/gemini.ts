@@ -1,11 +1,12 @@
 import type { SolicitudInterpretada } from './parserLocal';
 
-const MODEL = 'gemini-2.5-flash';
-const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+const MODELOS_GEMINI = ['gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const API = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
 const KEY_STORAGE = 'rutaclara.geminiKey';
 const PROXY_TIMEOUT_MS = 25_000;
 const DIRECT_TIMEOUT_MS = 20_000;
+const ESTADOS_REINTENTABLES = new Set([404, 429, 500, 503]);
 
 export interface CambioEscenario {
   horaEntrada?: string;
@@ -40,54 +41,62 @@ interface GeminiResponse {
   error?: { message?: string };
 }
 
-async function generar(
+interface ErrorReintentable extends Error {
+  reintentable?: boolean;
+}
+
+async function generarPorProxy(
   prompt: string,
   sistema: string,
   responseSchema?: object,
 ): Promise<string> {
-  const key = getGeminiKey();
-  if (!key && API) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), PROXY_TIMEOUT_MS);
-    try {
-      const response = await fetch(`${API}/ia`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          prompt,
-          sistema,
-          json: Boolean(responseSchema),
-          ...(responseSchema ? { schema: responseSchema } : {}),
-        }),
-      });
-      const payload = (await response.json().catch(() => ({}))) as { texto?: string; error?: string };
-      if (!response.ok) throw new Error(payload.error ?? `Error de IA (HTTP ${response.status}).`);
-      if (!payload.texto?.trim()) throw new Error('El proxy devolvió una respuesta vacía.');
-      return payload.texto.trim();
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw new Error('La solicitud a la IA superó el límite de 25 segundos.');
-      }
-      throw error;
-    } finally {
-      clearTimeout(timeout);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), PROXY_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${API}/ia`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        prompt,
+        sistema,
+        json: Boolean(responseSchema),
+        ...(responseSchema ? { schema: responseSchema } : {}),
+      }),
+    });
+    const payload = (await response.json().catch(() => ({}))) as { texto?: string; error?: string };
+    if (!response.ok) throw new Error(payload.error ?? `Error de IA (HTTP ${response.status}).`);
+    if (!payload.texto?.trim()) throw new Error('El proxy devolvió una respuesta vacía.');
+    return payload.texto.trim();
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new Error('La solicitud a la IA superó el límite de 25 segundos.');
     }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
   }
-  if (!key) throw new Error('Configura una clave de Gemini o activa la IA de AWS para usar esta función.');
+}
 
+async function generarDirecto(
+  prompt: string,
+  sistema: string,
+  responseSchema: object | undefined,
+  key: string,
+  model: string,
+): Promise<string> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), DIRECT_TIMEOUT_MS);
   try {
-    const generationConfig: Record<string, unknown> = {
-      temperature: 0.2,
-      thinkingConfig: { thinkingBudget: 0 },
-    };
+    const generationConfig: Record<string, unknown> = { temperature: 0.2 };
+    if (model.startsWith('gemini-2.5')) {
+      generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    }
     if (responseSchema) {
       generationConfig.responseMimeType = 'application/json';
       generationConfig.responseSchema = responseSchema;
     }
-    const response = await fetch(`${ENDPOINT}?key=${encodeURIComponent(key)}`, {
+    const response = await fetch(`${ENDPOINT}/${model}:generateContent?key=${encodeURIComponent(key)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
@@ -104,7 +113,9 @@ async function generar(
         response.status === 429
           ? 'Cuota de Gemini agotada (HTTP 429)'
           : `Error de Gemini (HTTP ${response.status})`;
-      throw new Error(`${reason}${payload.error?.message ? `: ${payload.error.message}` : ''}`);
+      const error = new Error(`${reason}${payload.error?.message ? `: ${payload.error.message}` : ''}`) as ErrorReintentable;
+      error.reintentable = ESTADOS_REINTENTABLES.has(response.status);
+      throw error;
     }
     const text = payload.candidates?.[0]?.content?.parts
       ?.map((part) => part.text ?? '')
@@ -114,12 +125,43 @@ async function generar(
     return text;
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error('La solicitud a Gemini superó el límite de 20 segundos.');
+      const timeoutError = new Error('La solicitud a Gemini superó el límite de 20 segundos.') as ErrorReintentable;
+      timeoutError.reintentable = true;
+      throw timeoutError;
     }
     throw error;
   } finally {
     clearTimeout(timeout);
   }
+}
+
+async function generar(
+  prompt: string,
+  sistema: string,
+  responseSchema?: object,
+): Promise<string> {
+  const key = getGeminiKey();
+  if (!key) {
+    if (API) return generarPorProxy(prompt, sistema, responseSchema);
+    throw new Error('Configura una clave de Gemini o activa la IA de AWS para usar esta función.');
+  }
+
+  let ultimoError: unknown;
+  for (const model of MODELOS_GEMINI) {
+    try {
+      return await generarDirecto(prompt, sistema, responseSchema, key, model);
+    } catch (error) {
+      ultimoError = error;
+      const reintentable = (error as ErrorReintentable)?.reintentable ||
+        (error instanceof TypeError) ||
+        (error instanceof Error && error.name === 'TimeoutError');
+      if (!reintentable) break;
+    }
+  }
+
+  if (API) return generarPorProxy(prompt, sistema, responseSchema);
+  if (ultimoError instanceof Error) throw ultimoError;
+  throw new Error('No fue posible obtener respuesta de Gemini.');
 }
 
 export async function generarTexto(prompt: string, sistema: string): Promise<string> {
