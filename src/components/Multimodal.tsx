@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import { useEffect, useMemo, useState } from 'react';
 import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet';
-import { generarTexto } from '../ai/gemini';
+import { generarTexto, mensajeErrorIA } from '../ai/gemini';
 import { Historial } from './Historial';
 import { NODOS } from '../data/nodos';
 import type { LatLng } from '../domain/types';
@@ -215,7 +215,7 @@ export function Multimodal({ iaActiva }: { iaActiva: boolean }) {
     } catch (error) {
       setExplicacion([plan.razon, ...plan.elegido.advertencias].filter(Boolean).join('\n'));
       setModoSinIA(true);
-      setErrorIA(error instanceof Error ? error.message : 'Error desconocido.');
+      setErrorIA(mensajeErrorIA(error));
     } finally {
       setCargandoIA(false);
     }
@@ -450,6 +450,10 @@ export function Multimodal({ iaActiva }: { iaActiva: boolean }) {
 
         <footer className="pb-6 text-center text-[11px] text-slate-400">
           Distancias estimadas; no se consultan horarios, frecuencias ni disponibilidad real de transporte.
+          <div className="mt-1 flex justify-center gap-3">
+            <a className="hover:underline" href="https://github.com/MaresDevOps/rutaclara#readme" target="_blank" rel="noreferrer">Documentación (README)</a>
+            <a className="hover:underline" href="https://github.com/MaresDevOps/rutaclara/blob/main/docs/bitacora-ia.md" target="_blank" rel="noreferrer">Bitácora de IA</a>
+          </div>
         </footer>
       </div>
     </main>

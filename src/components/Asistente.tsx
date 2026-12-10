@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { explicarPlanIA, interpretarPreguntaQueSi, type CambioEscenario } from '../ai/gemini';
+import { explicarPlanIA, interpretarPreguntaQueSi, mensajeErrorIA, type CambioEscenario } from '../ai/gemini';
 import { interpretarQueSiLocal } from '../ai/queSiLocal';
 import type { Escenario, ModeloViaje, Plan } from '../domain/types';
 import { aplicarCambio, planificar } from '../engine/planificador';
@@ -74,7 +74,7 @@ export function Asistente({
       const t = iaActiva ? await explicarPlanIA(resumenParaIA(plan, escenario)) : explicacionLocal(plan, escenario);
       setMensajes((m) => [...m, { de: 'asistente', texto: t, ia: iaActiva }]);
     } catch (e) {
-      setMensajes((m) => [...m, { de: 'asistente', texto: `${(e as Error).message}\n\n${explicacionLocal(plan, escenario)}` }]);
+      setMensajes((m) => [...m, { de: 'asistente', texto: `${mensajeErrorIA(e)}\n\n${explicacionLocal(plan, escenario)}` }]);
     } finally {
       setCargando(false);
     }
@@ -94,7 +94,7 @@ export function Asistente({
         ia = true;
       }
     } catch (e) {
-      nota = `(${(e as Error).message}; usé el intérprete local) `;
+      nota = `(${mensajeErrorIA(e)}; usé el intérprete local) `;
     }
     if (!cambio) cambio = interpretarQueSiLocal(pregunta);
     const tieneCambio = cambio && Object.keys(cambio).some((k) => k !== 'respuesta');

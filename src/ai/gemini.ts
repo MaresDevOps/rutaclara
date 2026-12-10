@@ -4,6 +4,7 @@ const MODELOS_GEMINI = ['gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const API = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
 const KEY_STORAGE = 'rutaclara.geminiKey';
+const IA_OFF_STORAGE = 'rutaclara.iaApagada';
 const PROXY_TIMEOUT_MS = 25_000;
 const DIRECT_TIMEOUT_MS = 20_000;
 const ESTADOS_REINTENTABLES = new Set([404, 429, 500, 503]);
@@ -34,6 +35,30 @@ export function clearGeminiKey(): void {
   if (typeof window !== 'undefined') window.localStorage.removeItem(KEY_STORAGE);
 }
 
+export function getIaApagada(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.localStorage.getItem(IA_OFF_STORAGE) === 'true';
+}
+
+export function setIaApagada(apagada: boolean): void {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(IA_OFF_STORAGE, String(apagada));
+}
+
+export function mensajeErrorIA(error: unknown): string {
+  if (
+    error instanceof TypeError ||
+    (error instanceof Error && /failed to fetch|networkerror|load failed|network request failed/i.test(error.message))
+  ) {
+    return 'Sin conexión con el servicio de IA.';
+  }
+  if (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name)) {
+    return 'La IA tardó demasiado en responder.';
+  }
+  if (error instanceof Error && error.message.trim()) return error.message;
+  return 'No fue posible obtener respuesta de la IA.';
+}
+
 interface GeminiResponse {
   candidates?: Array<{
     content?: { parts?: Array<{ text?: string }> };
@@ -50,32 +75,41 @@ async function generarPorProxy(
   sistema: string,
   responseSchema?: object,
 ): Promise<string> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), PROXY_TIMEOUT_MS);
-  try {
-    const response = await fetch(`${API}/ia`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        prompt,
-        sistema,
-        json: Boolean(responseSchema),
-        ...(responseSchema ? { schema: responseSchema } : {}),
-      }),
-    });
-    const payload = (await response.json().catch(() => ({}))) as { texto?: string; error?: string };
-    if (!response.ok) throw new Error(payload.error ?? `Error de IA (HTTP ${response.status}).`);
-    if (!payload.texto?.trim()) throw new Error('El proxy devolvió una respuesta vacía.');
-    return payload.texto.trim();
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error('La solicitud a la IA superó el límite de 25 segundos.');
+  for (let intento = 0; intento < 2; intento += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), PROXY_TIMEOUT_MS);
+    try {
+      const response = await fetch(`${API}/ia`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          prompt,
+          sistema,
+          json: Boolean(responseSchema),
+          ...(responseSchema ? { schema: responseSchema } : {}),
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as { texto?: string; error?: string };
+      if (!response.ok) throw new Error(payload.error ?? `Error de IA (HTTP ${response.status}).`);
+      if (!payload.texto?.trim()) throw new Error('El proxy devolvió una respuesta vacía.');
+      return payload.texto.trim();
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        const timeoutError = new Error('La solicitud a la IA superó el límite de 25 segundos.');
+        timeoutError.name = 'TimeoutError';
+        throw timeoutError;
+      }
+      if (error instanceof TypeError && intento === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        continue;
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeout);
     }
-    throw error;
-  } finally {
-    clearTimeout(timeout);
   }
+  throw new Error('No fue posible obtener respuesta de la IA.');
 }
 
 async function generarDirecto(
@@ -126,6 +160,7 @@ async function generarDirecto(
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
       const timeoutError = new Error('La solicitud a Gemini superó el límite de 20 segundos.') as ErrorReintentable;
+      timeoutError.name = 'TimeoutError';
       timeoutError.reintentable = true;
       throw timeoutError;
     }

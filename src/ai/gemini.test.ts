@@ -4,6 +4,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.resetModules();
+  vi.useRealTimers();
 });
 
 describe('transporte Gemini por API', () => {
@@ -120,5 +121,36 @@ describe('transporte Gemini por API', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(fetchMock.mock.calls[3][0]).toBe('https://api.rutaclara.test/ia');
+  });
+
+  it('reintenta una vez el proxy ante un error de red', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://api.rutaclara.test');
+    vi.resetModules();
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(new Response(
+        JSON.stringify({ texto: 'Respuesta recuperada' }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.useFakeTimers();
+
+    const { generarTexto } = await import('./gemini');
+    const solicitud = generarTexto('hola', 'Responde breve.');
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await expect(solicitud).resolves.toBe('Respuesta recuperada');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('traduce errores de conexión, timeout y errores generales', async () => {
+    const { mensajeErrorIA } = await import('./gemini');
+    const abortError = new Error('aborted');
+    abortError.name = 'AbortError';
+
+    expect(mensajeErrorIA(new TypeError('Failed to fetch'))).toBe('Sin conexión con el servicio de IA.');
+    expect(mensajeErrorIA(abortError)).toBe('La IA tardó demasiado en responder.');
+    expect(mensajeErrorIA(new Error('x'))).toBe('x');
+    expect(mensajeErrorIA(undefined)).toBe('No fue posible obtener respuesta de la IA.');
   });
 });

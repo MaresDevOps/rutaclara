@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { redactarMensajeIA } from '../ai/gemini';
+import { mensajeErrorIA, redactarMensajeIA } from '../ai/gemini';
 import type { Escenario, Plan } from '../domain/types';
 import { Boton, Insignia, Spinner, Tarjeta } from './ui';
 
@@ -24,7 +24,7 @@ export function Preguntas({ plan, escenario, iaActiva }: { plan: Plan; escenario
       const texto = await redactarMensajeIA(nombre, porId.get(id)?.colonia ?? '', pregunta);
       setMensajes((m) => ({ ...m, [id]: { texto, ia: true } }));
     } catch (e) {
-      setError(`${(e as Error).message} Se usó la plantilla sin IA.`);
+      setError(`${mensajeErrorIA(e)} Se usó la plantilla sin IA.`);
       setMensajes((m) => ({ ...m, [id]: { texto: mensajeLocal(nombre, pregunta), ia: false } }));
     } finally {
       setCargando(null);

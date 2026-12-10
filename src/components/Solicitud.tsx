@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { interpretarSolicitudIA } from '../ai/gemini';
+import { interpretarSolicitudIA, mensajeErrorIA } from '../ai/gemini';
 import { interpretarSolicitudLocal, type SolicitudInterpretada } from '../ai/parserLocal';
 import { LUGARES_CONOCIDOS } from '../data/ejemplo';
 import type { Colaborador, Escenario } from '../domain/types';
@@ -68,7 +68,7 @@ export function Solicitud({ escenario, listaBase, iaActiva, onAplicar }: { escen
       s = await interpretarSolicitudIA(texto);
       ia = true;
     } catch (e) {
-      if ((e as Error).message) setError(`${(e as Error).message} Se usó el intérprete local.`);
+      if (e instanceof Error && e.message) setError(`${mensajeErrorIA(e)} Se usó el intérprete local.`);
       s = interpretarSolicitudLocal(texto);
     }
     const { escenario: nuevo, notas } = aplicarSolicitud({ ...escenario, colaboradores: listaBase }, s);

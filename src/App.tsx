@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getGeminiKey } from './ai/gemini';
+import { getGeminiKey, getIaApagada, setIaApagada } from './ai/gemini';
 import { saludNube } from './api/nube';
 import { Asistente, resumenParaIA } from './components/Asistente';
 import { ClaveGemini } from './components/ClaveGemini';
@@ -41,18 +41,34 @@ export default function App() {
   const [seleccion, setSeleccion] = useState<string | null>(null);
   const [iaClaveActiva, setIaClaveActiva] = useState(() => !!getGeminiKey());
   const [iaAWSActiva, setIaAWSActiva] = useState(false);
-  const iaActiva = iaClaveActiva || iaAWSActiva;
+  const [iaApagada, setIaApagadaEstado] = useState(() => getIaApagada());
+  const [enLinea, setEnLinea] = useState(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  );
+  const iaActiva = !iaApagada && enLinea && (iaClaveActiva || iaAWSActiva);
   const [verClave, setVerClave] = useState(false);
   const [foco, setFoco] = useState<'todo' | 'origen'>('todo');
   const [seccion, setSeccion] = useState<'personal' | 'multimodal'>('personal');
 
   useEffect(() => {
     let vigente = true;
-    saludNube()
-      .then((estado) => vigente && setIaAWSActiva(estado.origen === 'nube' && estado.ia))
-      .catch(() => vigente && setIaAWSActiva(false));
+    const actualizarSalud = () => {
+      saludNube()
+        .then((estado) => vigente && setIaAWSActiva(estado.origen === 'nube' && estado.ia))
+        .catch(() => vigente && setIaAWSActiva(false));
+    };
+    const alVolverOnline = () => {
+      setEnLinea(true);
+      actualizarSalud();
+    };
+    const alQuedarOffline = () => setEnLinea(false);
+    actualizarSalud();
+    window.addEventListener('online', alVolverOnline);
+    window.addEventListener('offline', alQuedarOffline);
     return () => {
       vigente = false;
+      window.removeEventListener('online', alVolverOnline);
+      window.removeEventListener('offline', alQuedarOffline);
     };
   }, []);
 
@@ -152,7 +168,15 @@ export default function App() {
               </>
             )}
             <Boton variante={iaActiva ? 'ia' : 'secundario'} onClick={() => setVerClave(true)}>
-              {iaClaveActiva ? '✨ IA activa' : iaAWSActiva ? '✨ IA activa (AWS)' : '✨ Activar IA'}
+              {iaApagada
+                ? '⚙️ Modo sin IA'
+                : !enLinea
+                  ? '⚠️ Sin conexión · modo local'
+                  : iaClaveActiva
+                    ? '✨ IA activa'
+                    : iaAWSActiva
+                      ? '✨ IA activa (AWS)'
+                      : '✨ Activar IA'}
             </Boton>
             {seccion === 'personal' && (
               <>
@@ -209,13 +233,27 @@ export default function App() {
           <Preguntas plan={plan} escenario={escenario} iaActiva={iaActiva} />
           <footer className="pb-6 text-center text-[11px] text-slate-400">
             Datos ficticios para el Hackatón Bécalos Traxión Tech Challenge (dic. 2026). Mapas © OpenStreetMap · rutas OSRM · IA Gemini 2.5 Flash.
+            <div className="mt-1 flex justify-center gap-3">
+              <a className="hover:underline" href="https://github.com/MaresDevOps/rutaclara#readme" target="_blank" rel="noreferrer">Documentación (README)</a>
+              <a className="hover:underline" href="https://github.com/MaresDevOps/rutaclara/blob/main/docs/bitacora-ia.md" target="_blank" rel="noreferrer">Bitácora de IA</a>
+            </div>
           </footer>
         </div>
       </main>
       ) : (
         <Multimodal iaActiva={iaActiva} />
       )}
-      {verClave && <ClaveGemini onCambio={setIaClaveActiva} onCerrar={() => setVerClave(false)} />}
+      {verClave && (
+        <ClaveGemini
+          iaApagada={iaApagada}
+          onApagar={(apagada) => {
+            setIaApagada(apagada);
+            setIaApagadaEstado(apagada);
+          }}
+          onCambio={setIaClaveActiva}
+          onCerrar={() => setVerClave(false)}
+        />
+      )}
     </div>
   );
 }
