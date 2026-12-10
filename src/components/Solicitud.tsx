@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { interpretarSolicitudIA } from '../ai/gemini';
 import { interpretarSolicitudLocal, type SolicitudInterpretada } from '../ai/parserLocal';
 import { LUGARES_CONOCIDOS } from '../data/ejemplo';
-import type { Escenario } from '../domain/types';
+import type { Colaborador, Escenario } from '../domain/types';
 import { Boton, Insignia, Spinner, Tarjeta, claseInput } from './ui';
 
 export const TEXTO_CASO =
@@ -39,7 +39,7 @@ export function aplicarSolicitud(esc: Escenario, s: SolicitudInterpretada): { es
   if (Number.isInteger(s.colaboradores) && s.colaboradores! > 0) {
     if (s.colaboradores! < esc.colaboradores.length) {
       nuevo.colaboradores = esc.colaboradores.slice(0, s.colaboradores);
-      notas.push(`Se planea con los primeros ${s.colaboradores} colaboradores de la lista cargada (${esc.colaboradores.length}).`);
+      notas.push(`Se planea con ${s.colaboradores} de los ${esc.colaboradores.length} colaboradores de la lista (los primeros ${s.colaboradores}).`);
     } else if (s.colaboradores! > esc.colaboradores.length) {
       notas.push(`La solicitud dice ${s.colaboradores} colaboradores y la lista cargada tiene ${esc.colaboradores.length}. Confirma la lista antes de publicar.`);
     }
@@ -52,19 +52,11 @@ export function aplicarSolicitud(esc: Escenario, s: SolicitudInterpretada): { es
   return { escenario: nuevo, notas };
 }
 
-export function Solicitud({ escenario, iaActiva, onAplicar }: { escenario: Escenario; iaActiva: boolean; onAplicar: (e: Escenario) => void }) {
+export function Solicitud({ escenario, listaBase, iaActiva, onAplicar }: { escenario: Escenario; listaBase: Colaborador[]; iaActiva: boolean; onAplicar: (e: Escenario) => void }) {
   const [texto, setTexto] = useState(TEXTO_CASO);
   const [resultado, setResultado] = useState<{ s: SolicitudInterpretada; notas: string[]; ia: boolean } | null>(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [listaBase, setListaBase] = useState(escenario.colaboradores);
-
-  useEffect(() => {
-    const esRecorte =
-      escenario.colaboradores.length <= listaBase.length &&
-      escenario.colaboradores.every((c, i) => c === listaBase[i]);
-    if (!esRecorte) setListaBase(escenario.colaboradores);
-  }, [escenario.colaboradores, listaBase]);
 
   async function interpretar() {
     setCargando(true);

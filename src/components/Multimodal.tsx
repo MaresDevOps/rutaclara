@@ -340,6 +340,12 @@ export function Multimodal({ iaActiva }: { iaActiva: boolean }) {
               </Tarjeta>
 
               <Tarjeta titulo="Decisión del motor" icono="🧭">
+                {firmaVista && vista !== plan.elegido && (
+                  <p className="mb-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+                    Estás viendo {vista.firma}: tarda {horasTexto(vista.horas)} y cuesta {pesos(vista.costo)}
+                    {vista.cumplePlazo ? '.' : ' y no cumple el plazo.'} El motor eligió {plan.elegido.firma} ({horasTexto(plan.elegido.horas)}, {pesos(plan.elegido.costo)}) por esto:
+                  </p>
+                )}
                 <p className="text-sm leading-relaxed text-slate-700">{plan.razon}</p>
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <h3 className="text-xs font-semibold text-slate-700">Explicación</h3>

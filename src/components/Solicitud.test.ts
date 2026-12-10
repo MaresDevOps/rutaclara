@@ -57,7 +57,7 @@ describe('cantidad de colaboradores en la solicitud', () => {
     expect(resultado.escenario.colaboradores).toHaveLength(30);
     expect(resultado.escenario.colaboradores).toEqual(base.colaboradores.slice(0, 30));
     expect(resultado.notas).toContain(
-      'Se planea con los primeros 30 colaboradores de la lista cargada (52).',
+      'Se planea con 30 de los 52 colaboradores de la lista (los primeros 30).',
     );
   });
 

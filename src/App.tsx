@@ -33,6 +33,7 @@ function itinerarioCSV(plan: Plan, esc: Escenario): string {
 
 export default function App() {
   const [escenario, setEscenario] = useState<Escenario>(escenarioEjemplo);
+  const [listaBase, setListaBase] = useState(() => escenario.colaboradores);
   const [modo, setModo] = useState<Modo>('estimado');
   const [viajeCalles, setViajeCalles] = useState<ModeloViaje | null>(null);
   const [estadoCalles, setEstadoCalles] = useState<'idle' | 'cargando' | 'error'>('idle');
@@ -93,6 +94,12 @@ export default function App() {
   }, [plan, escenario.planta.ubicacion]);
 
   const aplicar = (e: Escenario) => {
+    setSeleccion(null);
+    if (e.colaboradores !== escenario.colaboradores) setListaBase(e.colaboradores);
+    setEscenario(e);
+  };
+
+  const aplicarSolicitudPlan = (e: Escenario) => {
     setSeleccion(null);
     setEscenario(e);
   };
@@ -160,7 +167,7 @@ export default function App() {
       {seccion === 'personal' ? (
       <main className="mx-auto grid min-w-0 max-w-[1600px] gap-4 p-4 xl:grid-cols-[420px_minmax(0,1fr)]">
         <aside className="no-print min-w-0 space-y-4">
-          <Solicitud escenario={escenario} iaActiva={iaActiva} onAplicar={aplicar} />
+          <Solicitud escenario={escenario} listaBase={listaBase} iaActiva={iaActiva} onAplicar={aplicarSolicitudPlan} />
           <Reglas escenario={escenario} onCambio={aplicar} />
           <Colaboradores escenario={escenario} plan={plan} onCambio={aplicar} />
           <Historial

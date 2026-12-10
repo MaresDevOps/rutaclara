@@ -10,6 +10,19 @@ function Delta({ antes, despues, formato, menorEsMejor = true }: { antes: number
   return <span className={bueno ? 'text-emerald-600' : 'text-rose-600'}>{d > 0 ? '+' : '−'}{formato(Math.abs(d))}</span>;
 }
 
+function minutos(hora: string): number {
+  const [h, m] = hora.split(':').map(Number);
+  return h * 60 + m;
+}
+
+function cambioHora(antes: string, despues: string): string {
+  const d = minutos(despues) - minutos(antes);
+  if (!Number.isFinite(d) || d === 0) return '=';
+  const abs = Math.abs(d);
+  const texto = [Math.floor(abs / 60) ? `${Math.floor(abs / 60)} h` : '', abs % 60 ? `${abs % 60} min` : ''].filter(Boolean).join(' ');
+  return `${d < 0 ? '−' : '+'}${texto}`;
+}
+
 export function Comparacion({ c }: { c: { antes: Resumen; despues: Resumen; advertencias: string[]; salidas?: [string, string] } }) {
   const filas: { t: string; k: keyof Resumen; f: (n: number) => string; menor?: boolean }[] = [
     { t: 'Unidades', k: 'unidades', f: String },
@@ -44,12 +57,15 @@ export function Comparacion({ c }: { c: { antes: Resumen; despues: Resumen; adve
                 <td className="py-0.5 font-medium">Primera salida</td>
                 <td>{c.salidas[0]}</td>
                 <td>{c.salidas[1]}</td>
-                <td className={c.salidas[0] === c.salidas[1] ? 'text-slate-400' : 'text-marca-600'}>{c.salidas[0] === c.salidas[1] ? '=' : '↻'}</td>
+                <td className={c.salidas[0] === c.salidas[1] ? 'text-slate-400' : 'text-marca-600'}>{cambioHora(c.salidas[0], c.salidas[1])}</td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
+      {c.salidas && c.salidas[0] !== c.salidas[1] && filas.every((f) => c.antes[f.k] === c.despues[f.k]) && (
+        <p className="mt-1 text-slate-500">Mismas unidades y paradas; solo cambia el horario de salida.</p>
+      )}
       {c.advertencias.map((a) => <p key={a} className="mt-1 text-amber-700">⚠️ {a}</p>)}
     </div>
   );
