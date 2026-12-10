@@ -11,9 +11,9 @@ export function Indicadores({ plan }: { plan: Plan }) {
     { t: 'Costo estimado', v: pesos(r.costoTotal), s: `${r.kmTotal} km recorridos` },
   ];
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+    <div className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-5">
       {items.map((i) => (
-        <div key={i.t} className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+        <div key={i.t} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
           <div className="text-[11px] font-medium tracking-wide text-slate-500 uppercase">{i.t}</div>
           <div className="mt-1 text-2xl font-bold text-slate-900">{i.v}</div>
           <div className="truncate text-xs text-slate-500">{i.s}</div>
@@ -50,9 +50,9 @@ export function RespuestasCaso({ plan, escenario }: { plan: Plan; escenario: Esc
   ];
   return (
     <Tarjeta titulo="Respuestas al caso del reto" icono="✅">
-      <dl className="grid gap-3 md:grid-cols-2">
+      <dl className="grid min-w-0 gap-3 md:grid-cols-2">
         {filas.map((f) => (
-          <div key={f.p} className="rounded-xl bg-slate-50 p-3">
+          <div key={f.p} className="min-w-0 rounded-xl bg-slate-50 p-3">
             <dt className="text-xs font-semibold text-marca-700">{f.p}</dt>
             <dd className="mt-1 text-sm text-slate-700">{f.a}</dd>
           </div>
@@ -81,12 +81,12 @@ export function Itinerarios({
     <Tarjeta titulo="Itinerario por unidad" icono="🚌" acciones={seleccion && (
       <button className="text-xs text-marca-600 hover:underline" onClick={() => onSeleccion(null)}>Ver todas</button>
     )}>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid min-w-0 gap-3 lg:grid-cols-2">
         {plan.rutas.map((r, i) => (
           <article
             key={r.id}
             onClick={() => onSeleccion(seleccion === r.id ? null : r.id)}
-            className={`cursor-pointer rounded-xl border p-3 transition hover:shadow ${seleccion === r.id ? 'border-marca-500 ring-2 ring-marca-100' : 'border-slate-200'}`}
+            className={`min-w-0 cursor-pointer rounded-xl border p-3 transition hover:shadow ${seleccion === r.id ? 'border-marca-500 ring-2 ring-marca-100' : 'border-slate-200'}`}
           >
             <header className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -133,7 +133,7 @@ export function Itinerarios({
 export function Alternativas({ plan }: { plan: Plan }) {
   return (
     <Tarjeta titulo="Alternativas evaluadas (por qué esta flota)" icono="⚖️">
-      <div className="overflow-x-auto">
+      <div className="max-w-full min-w-0 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-xs text-slate-500">

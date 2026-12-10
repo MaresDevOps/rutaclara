@@ -11,6 +11,20 @@ const contenedor: Envio = {
   prioridad: 'costo',
 };
 
+const refaccion: Envio = {
+  origenId: 'sha',
+  destinoId: 'planta',
+  pesoKg: 800,
+  volumenM3: 3,
+  plazoHoras: 72,
+  tipo: 'general',
+  prioridad: 'co2',
+};
+
+function horasTexto(horas: number): string {
+  return horas < 72 ? `${horas.toFixed(1)} h` : `${(horas / 24).toFixed(1)} días`;
+}
+
 describe('planificarCarga', () => {
   it('combina barco, tren y camión en la ruta de Shanghái a planta', () => {
     const plan = planificarCarga(contenedor);
@@ -27,6 +41,73 @@ describe('planificarCarga', () => {
     expect(plan.elegido).not.toBeNull();
     expect(plan.elegido!.firma).toContain('Avión');
     expect(plan.elegido!.cumplePlazo).toBe(true);
+  });
+
+  it('reporta la ruta más rápida entre todos los recorridos al priorizar CO₂', () => {
+    const envioCo2: Envio = { ...contenedor, prioridad: 'co2' };
+    const planCo2 = planificarCarga(envioCo2);
+    const planTiempo = planificarCarga({ ...envioCo2, prioridad: 'tiempo' });
+    expect(planTiempo.elegido).not.toBeNull();
+    expect(planCo2.razon).toContain(
+      `La más rápida (${planTiempo.elegido!.firma}) tarda ${horasTexto(planTiempo.elegido!.horas)}`,
+    );
+  });
+
+  it('mantiene las rutas y métricas elegidas de los cinco presets', () => {
+    const presets: { envio: Envio; firma: string; horas: number; costo: number }[] = [
+      { envio: contenedor, firma: 'Barco → Tren → Camión', horas: 563.3565, costo: 111_688.9866 },
+      { envio: { ...refaccion, prioridad: 'tiempo' }, firma: 'Avión → Camión', horas: 49.5853, costo: 56_427.3191 },
+      {
+        envio: {
+          origenId: 'cdmx',
+          destinoId: 'cun',
+          pesoKg: 500,
+          volumenM3: 2,
+          plazoHoras: 24,
+          tipo: 'farmaceutica',
+          prioridad: 'tiempo',
+        },
+        firma: 'Camión → Avión',
+        horas: 9.0915,
+        costo: 37_207.5878,
+      },
+      {
+        envio: {
+          origenId: 'mty',
+          destinoId: 'hou',
+          pesoKg: 20_000,
+          volumenM3: 70,
+          plazoHoras: 200,
+          tipo: 'general',
+          prioridad: 'balance',
+        },
+        firma: 'Camión',
+        horas: 52.7145,
+        costo: 36_157.5519,
+      },
+      {
+        envio: {
+          origenId: 'tij',
+          destinoId: 'mid',
+          pesoKg: 10_000,
+          volumenM3: 30,
+          plazoHoras: 200,
+          tipo: 'refrigerada',
+          prioridad: 'balance',
+        },
+        firma: 'Camión',
+        horas: 71.9201,
+        costo: 162_265.1515,
+      },
+    ];
+
+    for (const preset of presets) {
+      const plan = planificarCarga(preset.envio);
+      expect(plan.elegido).not.toBeNull();
+      expect(plan.elegido!.firma).toBe(preset.firma);
+      expect(plan.elegido!.horas).toBeCloseTo(preset.horas, 3);
+      expect(plan.elegido!.costo).toBeCloseTo(preset.costo, 3);
+    }
   });
 
   it('permite transportar medicamento por aire con advertencia de cadena de frío', () => {

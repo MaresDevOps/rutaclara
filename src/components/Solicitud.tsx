@@ -39,7 +39,9 @@ export function aplicarSolicitud(esc: Escenario, s: SolicitudInterpretada): { es
   if (s.colaboradores && s.colaboradores !== esc.colaboradores.length) {
     notas.push(`La solicitud dice ${s.colaboradores} colaboradores y la lista cargada tiene ${esc.colaboradores.length}. Confirma la lista antes de publicar.`);
   }
-  if (s.origen && normal(s.origen) !== normal(esc.origenZona)) {
+  const origen = s.origen && normal(s.origen);
+  const colaboradoresCoinciden = origen && esc.colaboradores.some((c) => normal(`${c.direccion} ${c.colonia}`).includes(origen));
+  if (s.origen && !colaboradoresCoinciden) {
     notas.push(`El origen es ${s.origen}; carga la lista de colaboradores de esa zona (CSV) para planear con direcciones reales.`);
   }
   return { escenario: nuevo, notas };

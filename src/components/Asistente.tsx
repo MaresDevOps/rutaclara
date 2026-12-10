@@ -12,6 +12,7 @@ interface Mensaje {
   ia?: boolean;
   cambio?: CambioEscenario;
   comparacion?: { antes: Plan['resumen']; despues: Plan['resumen']; advertencias: string[]; salidas: [string, string] };
+  baseKey?: string;
 }
 
 const SUGERENCIAS = ['¿Y si la entrada es a las 5:30?', '¿Y si solo tenemos autobuses?', '¿Y si hay 30% más tráfico por lluvia?', '¿Y si el máximo a bordo es 135 min?'];
@@ -62,6 +63,7 @@ export function Asistente({
   const [texto, setTexto] = useState('');
   const [cargando, setCargando] = useState(false);
   const lista = useRef<HTMLDivElement>(null);
+  const baseKey = JSON.stringify({ escenario, resumen: plan.resumen });
   useEffect(() => {
     lista.current?.scrollTo({ top: lista.current.scrollHeight, behavior: 'smooth' });
   }, [mensajes, cargando]);
@@ -104,7 +106,7 @@ export function Asistente({
     const nuevo = planificar(aplicarCambio(escenario, cambio), viaje);
     setMensajes((m) => [
       ...m,
-      { de: 'asistente', texto: nota + cambio!.respuesta, ia, cambio: cambio!, comparacion: { antes: plan.resumen, despues: nuevo.resumen, advertencias: nuevo.advertencias, salidas: [primeraSalida(plan), primeraSalida(nuevo)] } },
+      { de: 'asistente', texto: nota + cambio!.respuesta, ia, cambio: cambio!, baseKey, comparacion: { antes: plan.resumen, despues: nuevo.resumen, advertencias: nuevo.advertencias, salidas: [primeraSalida(plan), primeraSalida(nuevo)] } },
     ]);
     setCargando(false);
   }
@@ -122,7 +124,11 @@ export function Asistente({
             <p className="whitespace-pre-wrap">{m.texto}</p>
             {m.comparacion && <Comparacion c={m.comparacion} />}
             {m.cambio && (
-              <Boton className="mt-2" onClick={() => onAplicar(aplicarCambio(escenario, m.cambio!))}>Aplicar este escenario</Boton>
+              m.baseKey === baseKey ? (
+                <Boton className="mt-2" onClick={() => onAplicar(aplicarCambio(escenario, m.cambio!))}>Aplicar este escenario</Boton>
+              ) : (
+                <p className="mt-2 text-xs text-amber-700">El plan cambió; vuelve a preguntar para comparar.</p>
+              )
             )}
             {m.de === 'asistente' && <p className="mt-1 text-[10px] text-slate-400">{m.ia ? 'Gemini 2.5 Flash · cifras calculadas por el motor de reglas' : 'Motor local'}</p>}
           </div>
@@ -137,8 +143,8 @@ export function Asistente({
         ))}
       </div>
       <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); preguntar(texto); }}>
-        <input className={claseInput} placeholder="¿Y si…?" value={texto} onChange={(e) => setTexto(e.target.value)} />
-        <Boton type="submit" disabled={cargando || !texto.trim()}>Preguntar</Boton>
+        <input className={`${claseInput} min-w-0 flex-1`} placeholder="¿Y si…?" value={texto} onChange={(e) => setTexto(e.target.value)} />
+        <Boton className="shrink-0" type="submit" disabled={cargando || !texto.trim()}>Preguntar</Boton>
       </form>
     </Tarjeta>
   );

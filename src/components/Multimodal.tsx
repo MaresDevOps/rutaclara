@@ -150,9 +150,9 @@ function nombreNodo(id: string): string {
 
 function FilaKpi({ etiqueta, valor, detalle }: { etiqueta: string; valor: string; detalle?: string }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
       <div className="text-[11px] font-medium tracking-wide text-slate-500 uppercase">{etiqueta}</div>
-      <div className="mt-1 text-lg font-bold leading-tight text-slate-900">{valor}</div>
+      <div className="mt-1 break-words text-lg font-bold leading-tight text-slate-900">{valor}</div>
       {detalle && <div className="mt-1 text-xs text-slate-500">{detalle}</div>}
     </div>
   );
@@ -219,8 +219,8 @@ export function Multimodal({ iaActiva }: { iaActiva: boolean }) {
   const coordenadasTabla = vista?.tramos ?? [];
 
   return (
-    <main className="mx-auto grid max-w-[1600px] gap-4 p-4 xl:grid-cols-[360px_1fr]">
-      <aside className="space-y-4">
+    <main className="mx-auto grid min-w-0 max-w-[1600px] gap-4 p-4 xl:grid-cols-[360px_minmax(0,1fr)]">
+      <aside className="min-w-0 space-y-4">
         <Tarjeta titulo="Datos del envío" icono="📦">
           <div className="space-y-3">
             <Campo etiqueta="Origen">
@@ -289,7 +289,7 @@ export function Multimodal({ iaActiva }: { iaActiva: boolean }) {
           <Tarjeta><p className="text-sm text-rose-700">{plan.error}</p></Tarjeta>
         ) : plan.elegido && vista ? (
           <>
-            <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <section className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-5">
               <FilaKpi etiqueta={firmaVista ? 'Vista previa' : 'Modo elegido'} valor={vista.firma} detalle={firmaVista ? 'Alternativa seleccionada' : 'Mejor opción factible'} />
               <FilaKpi etiqueta="Tiempo" valor={horasTexto(vista.horas)} detalle={`Plazo: ${horasTexto(envio.plazoHoras)}`} />
               <FilaKpi etiqueta="Costo de referencia" valor={pesos(vista.costo)} />
@@ -301,7 +301,7 @@ export function Multimodal({ iaActiva }: { iaActiva: boolean }) {
               />
             </section>
 
-            <div className="grid gap-4 2xl:grid-cols-[1fr_390px]">
+            <div className="grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1fr)_390px]">
               <Tarjeta titulo="Mapa del itinerario" icono="🗺️" acciones={firmaVista && (
                 <button className="text-xs text-marca-600 hover:underline" onClick={() => setFirmaVista(null)}>Volver a la elegida</button>
               )}>
@@ -341,7 +341,7 @@ export function Multimodal({ iaActiva }: { iaActiva: boolean }) {
             </div>
 
             <Tarjeta titulo="Detalle por tramo" icono="🧾">
-              <div className="overflow-x-auto">
+              <div className="max-w-full min-w-0 overflow-x-auto">
                 <table className="w-full min-w-[850px] text-sm">
                   <thead>
                     <tr className="text-left text-xs text-slate-500">
@@ -367,9 +367,9 @@ export function Multimodal({ iaActiva }: { iaActiva: boolean }) {
               </div>
             </Tarjeta>
 
-            <div className="grid gap-4 2xl:grid-cols-[1fr_320px]">
+            <div className="grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1fr)_320px]">
               <Tarjeta titulo="Alternativas evaluadas" icono="⚖️">
-                <div className="overflow-x-auto">
+                <div className="max-w-full min-w-0 overflow-x-auto">
                   <table className="w-full min-w-[620px] text-sm">
                     <thead>
                       <tr className="text-left text-xs text-slate-500">

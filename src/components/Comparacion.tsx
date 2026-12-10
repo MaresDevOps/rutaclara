@@ -20,34 +20,36 @@ export function Comparacion({ c }: { c: { antes: Resumen; despues: Resumen; adve
   ];
   return (
     <div className="mt-2 rounded-lg bg-white p-2 text-xs text-slate-700">
-      <table className="w-full">
-        <thead>
-          <tr className="text-left text-slate-400">
-            <th className="font-medium"></th>
-            <th className="font-medium">Actual</th>
-            <th className="font-medium">Escenario</th>
-            <th className="font-medium">Cambio</th>
-          </tr>
-        </thead>
-        <tbody>
-          {filas.map((f) => (
-            <tr key={f.k}>
-              <td className="py-0.5 font-medium">{f.t}</td>
-              <td>{f.f(c.antes[f.k])}</td>
-              <td>{f.f(c.despues[f.k])}</td>
-              <td><Delta antes={c.antes[f.k]} despues={c.despues[f.k]} formato={f.f} menorEsMejor={f.menor ?? true} /></td>
+      <div className="max-w-full min-w-0 overflow-x-auto">
+        <table className="w-full min-w-[360px]">
+          <thead>
+            <tr className="text-left text-slate-400">
+              <th className="font-medium"></th>
+              <th className="font-medium">Actual</th>
+              <th className="font-medium">Escenario</th>
+              <th className="font-medium">Cambio</th>
             </tr>
-          ))}
-          {c.salidas && (
-            <tr>
-              <td className="py-0.5 font-medium">Primera salida</td>
-              <td>{c.salidas[0]}</td>
-              <td>{c.salidas[1]}</td>
-              <td className={c.salidas[0] === c.salidas[1] ? 'text-slate-400' : 'text-marca-600'}>{c.salidas[0] === c.salidas[1] ? '=' : '↻'}</td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {filas.map((f) => (
+              <tr key={f.k}>
+                <td className="py-0.5 font-medium">{f.t}</td>
+                <td>{f.f(c.antes[f.k])}</td>
+                <td>{f.f(c.despues[f.k])}</td>
+                <td><Delta antes={c.antes[f.k]} despues={c.despues[f.k]} formato={f.f} menorEsMejor={f.menor ?? true} /></td>
+              </tr>
+            ))}
+            {c.salidas && (
+              <tr>
+                <td className="py-0.5 font-medium">Primera salida</td>
+                <td>{c.salidas[0]}</td>
+                <td>{c.salidas[1]}</td>
+                <td className={c.salidas[0] === c.salidas[1] ? 'text-slate-400' : 'text-marca-600'}>{c.salidas[0] === c.salidas[1] ? '=' : '↻'}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
       {c.advertencias.map((a) => <p key={a} className="mt-1 text-amber-700">⚠️ {a}</p>)}
     </div>
   );

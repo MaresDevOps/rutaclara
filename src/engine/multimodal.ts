@@ -508,7 +508,7 @@ function moneda(costo: number): string {
   return costo.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
 }
 
-function razonDe(elegido: Candidato, todos: Candidato[], envio: Envio): string {
+function razonDe(elegido: Candidato, todos: Candidato[], masRapida: Candidato, envio: Envio): string {
   const plazo = minutosHoras(envio.plazoHoras);
   if (!elegido.cumplePlazo) {
     return `Ninguna alternativa cumple el plazo de ${plazo}; elegí ${elegido.firma}, la más rápida disponible, que tarda ${minutosHoras(elegido.horas)} y cuesta ${moneda(elegido.costo)}.`;
@@ -531,7 +531,6 @@ function razonDe(elegido: Candidato, todos: Candidato[], envio: Envio): string {
       break;
   }
   let explicacion = `Elegí ${elegido.firma} porque llega en ${minutosHoras(elegido.horas)} (plazo ${plazo}) y ${motivo}.`;
-  const masRapida = [...todos].sort((a, b) => a.horas - b.horas || compararDesempate(a, b))[0];
   if (envio.prioridad !== 'tiempo' && masRapida && masRapida.firma !== elegido.firma) {
     explicacion += ` La más rápida (${masRapida.firma}) tarda ${minutosHoras(masRapida.horas)} y cuesta ${moneda(masRapida.costo)}.`;
   }
@@ -593,6 +592,9 @@ export function planificarCarga(envio: Envio): PlanCarga {
   buscar(origen.id, []);
   if (rutas.length === 0) return errorPlan('No hay ruta disponible entre esos puntos');
 
+  const rutaMasRapida = [...rutas].sort((a, b) => a.horas - b.horas || compararDesempate(a, b))[0];
+  const masRapida = candidatoDe(rutaMasRapida.aristas, envio, true);
+
   asignarPuntajes(rutas, envio.prioridad);
   const mejorPorFirma = new Map<string, Candidato>();
   for (const ruta of rutas) {
@@ -620,6 +622,6 @@ export function planificarCarga(envio: Envio): PlanCarga {
   return {
     elegido: itinerarioPublico(elegido),
     alternativas: ordenados.slice(0, 8).map(itinerarioPublico),
-    razon: razonDe(elegido, candidatos, envio),
+    razon: razonDe(elegido, candidatos, masRapida, envio),
   };
 }

@@ -31,30 +31,36 @@ export function Reglas({ escenario, onCambio }: { escenario: Escenario; onCambio
         </Campo>
       </div>
       <h3 className="mt-4 mb-2 text-xs font-semibold text-slate-600">Flota disponible</h3>
-      <table className="w-full text-xs">
-        <thead>
-          <tr className="text-left text-slate-500">
-            <th className="font-medium">Unidad</th>
-            <th className="font-medium">Asientos</th>
-            <th className="font-medium">Disp.</th>
-            <th className="font-medium">Paradas</th>
-            <th className="font-medium">$ fijo</th>
-            <th className="font-medium">$/km</th>
-          </tr>
-        </thead>
-        <tbody>
-          {escenario.flota.map((t) => (
-            <tr key={t.id}>
-              <td className="py-1 pr-1 font-medium">{t.id === 'van' ? '🚐 Van' : '🚌 Autobús'}</td>
-              {(['capacidad', 'disponibles', 'maxParadas', 'costoFijo', 'costoKm'] as const).map((k) => (
-                <td key={k} className="py-1 pr-1">
-                  <input type="number" min={0} className={`${claseInput} px-1 py-1 text-[11px]`} value={t[k]} onChange={(e) => setFlota(t.id, { [k]: Number(e.target.value) })} />
-                </td>
-              ))}
+      <div className="max-w-full overflow-x-auto">
+        <table className="w-full min-w-0 table-fixed text-xs">
+          <colgroup>
+            <col className="w-[24%]" />
+            {Array.from({ length: 5 }, (_, i) => <col key={i} className="w-[15.2%]" />)}
+          </colgroup>
+          <thead>
+            <tr className="text-left text-slate-500">
+              <th className="break-words font-medium">Unidad</th>
+              <th className="break-words font-medium">Asientos</th>
+              <th className="break-words font-medium">Disp.</th>
+              <th className="break-words font-medium">Paradas</th>
+              <th className="break-words font-medium">$ fijo</th>
+              <th className="break-words font-medium">$/km</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {escenario.flota.map((t) => (
+              <tr key={t.id}>
+                <td className="py-1 pr-1 font-medium">{t.id === 'van' ? '🚐 Van' : '🚌 Autobús'}</td>
+                {(['capacidad', 'disponibles', 'maxParadas', 'costoFijo', 'costoKm'] as const).map((k) => (
+                  <td key={k} className="min-w-0 py-1 pr-1">
+                    <input type="number" min={0} className={`${claseInput} w-full min-w-0 px-1 py-1 text-[11px]`} value={t[k]} onChange={(e) => setFlota(t.id, { [k]: Number(e.target.value) })} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p className="mt-2 text-[11px] text-slate-400">Costos de referencia ficticios (operador + unidad por viaje, y combustible/desgaste por km).</p>
     </Tarjeta>
   );

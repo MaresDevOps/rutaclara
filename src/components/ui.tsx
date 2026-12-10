@@ -20,17 +20,17 @@ export function Tarjeta({
   className?: string;
 }) {
   return (
-    <section className={`rounded-2xl border border-slate-200 bg-white shadow-sm ${className}`}>
+    <section className={`min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm ${className}`}>
       {titulo && (
-        <header className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+        <header className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+          <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-900">
             {icono && <span className="text-base">{icono}</span>}
             {titulo}
           </h2>
-          {acciones}
+          {acciones && <div className="min-w-0">{acciones}</div>}
         </header>
       )}
-      <div className="p-4">{children}</div>
+      <div className="min-w-0 p-4">{children}</div>
     </section>
   );
 }

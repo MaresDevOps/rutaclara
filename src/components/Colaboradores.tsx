@@ -72,7 +72,7 @@ export function Colaboradores({ escenario, plan, onCambio }: { escenario: Escena
       titulo={`Colaboradores (${escenario.colaboradores.length})`}
       icono="👥"
       acciones={
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <label className="cursor-pointer rounded-lg px-2 py-1 text-xs text-marca-600 ring-1 ring-marca-100 hover:bg-marca-50">
             Importar CSV
             <input type="file" accept=".csv,text/csv" className="hidden" onChange={importar} />
@@ -81,8 +81,8 @@ export function Colaboradores({ escenario, plan, onCambio }: { escenario: Escena
         </div>
       }
     >
-      <div className="max-h-80 overflow-y-auto">
-        <table className="w-full text-xs">
+      <div className="max-h-80 max-w-full overflow-auto">
+        <table className="w-full min-w-[520px] text-xs">
           <thead className="sticky top-0 bg-white">
             <tr className="text-left text-slate-500">
               <th className="py-1 font-medium">Nombre</th>
