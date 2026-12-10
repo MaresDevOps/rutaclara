@@ -5,13 +5,14 @@ RutaClara se desarrolló con asistencia de herramientas de IA, pero las decision
 ## Herramientas utilizadas
 
 - **Devin:** asistente de desarrollo para explorar el código, implementar componentes y documentación, y apoyar la revisión técnica.
-- **Gemini 2.5 Flash:** modelo opcional dentro de la app para interpretar solicitudes, explicar resultados, redactar borradores de mensajes y entender preguntas “¿y si…?”. Requiere una clave configurada por el usuario.
+- **Gemini (2.5 Flash, 3.5 Flash-Lite y 2.5 Flash-Lite):** modelos dentro de la app para interpretar solicitudes, explicar resultados, redactar borradores de mensajes y entender preguntas “¿y si…?”. Se usan mediante el proxy de AWS o con una clave propia del usuario.
+- **Amazon Nova Lite (Amazon Bedrock):** modelo de respaldo en AWS cuando ningún modelo de Gemini responde.
 
 ## Decisiones durante el desarrollo
 
 ### 1. Elección del eje
 
-**Prompt:** “ayúdame a elegir qué ejercicio uso para mi hackatón…”
+**Requerimiento:** analizar los tres ejes del reto y recomendar el de mayor potencial según la rúbrica de evaluación (problema y diseño, ejecución y proceso, impacto y presentación).
 
 **Respuesta de la IA:** recomendó el Eje 3, relacionado con la flota.
 
@@ -19,7 +20,7 @@ RutaClara se desarrolló con asistencia de herramientas de IA, pero las decision
 
 ### 2. Qué debía hacer la IA dentro de la app
 
-**Prompt:** “necesito que hagas el mejor proyecto, impleméntale IA”.
+**Requerimiento:** definir funciones de IA que aporten valor real a la operación sin comprometer la confiabilidad del plan.
 
 **Respuesta de la IA:** propuso cuatro usos de Gemini: convertir la solicitud escrita en datos, explicar cada decisión, redactar mensajes para pedir direcciones faltantes y un chat “¿y si…?” que recalcula el plan.
 
@@ -27,7 +28,7 @@ RutaClara se desarrolló con asistencia de herramientas de IA, pero las decision
 
 ### 3. Validación del caso oficial y correcciones
 
-**Prompt (resumen):** probar el caso de Chalco a Cuautitlán Izcalli con pruebas automáticas que verifiquen capacidad, caminata, llegada y tiempo máximo a bordo.
+**Requerimiento:** validar el caso oficial de Chalco a Cuautitlán Izcalli con pruebas automáticas de capacidad, caminata, hora de llegada y tiempo máximo a bordo.
 
 **Hallazgo 1:** la primera versión calculó **127 minutos a bordo**, por encima del máximo de **120 minutos**. La prueba automática detectó la violación.
 
@@ -96,7 +97,7 @@ La clave de Gemini se guarda en `localStorage` y se envía a Google en las solic
 
 ## Ampliación a carga multimodal
 
-**Solicitud de Jorge:** agregar rutas aéreas y marítimas “ya que Traxión hace todo eso”.
+**Requerimiento:** ampliar el alcance para reflejar el portafolio completo de Traxión, que incluye transporte aéreo, marítimo y ferroviario además del terrestre.
 
 **Revisión y decisión:** se revisó la información pública de [traxion.global](https://traxion.global/). Sus servicios de carga incluyen logística aérea y marítima (TRAXION Logistics), intermodal ferroviario (V Modal), operación portuaria y transfronteriza (AFN), farmacéutica (Medistik), refrigerada y transfronteriza (Egoba), especializada y peligrosa (El Bisonte), y 3PL (Solistica). LiPU presta transporte de personal por carretera. Por eso se agregó **Carga multimodal** como módulo independiente para mercancías; el planeador de personal del Eje 1 conserva su alcance y comportamiento.
 
@@ -110,10 +111,19 @@ La clave de Gemini se guarda en `localStorage` y se envía a Google en las solic
 
 ## Backend en AWS e IA gratuita para la demo
 
-**Solicitud de Jorge:** que el proyecto sea “todo funcional con una base de datos… AWS” y use una IA gratuita.
+**Requerimiento:** contar con persistencia en la nube sobre AWS y con IA disponible en la demo pública sin costo de licencia ni claves expuestas en el navegador.
 
 **Decisión:** se eligió DynamoDB para el historial y una Lambda con Function URL para la API, en `us-east-2` (Ohio). La política de AWS Organizations de la cuenta restringe las regiones disponibles. La función usa Gemini 2.5 Flash con la cuota gratuita disponible, sin exponer la clave al navegador: `GEMINI_API_KEY` se configura únicamente como variable de entorno de Lambda. Si el usuario proporciona su propia clave, la app conserva la conexión directa desde el navegador a Google; si no hay proxy disponible, los cálculos siguen funcionando localmente.
 
 **Datos guardados y duración:** la demo almacena el escenario personal completo (incluidos nombres y direcciones ficticios), o el envío de carga, junto con un resumen de indicadores. Cada elemento incluye un TTL configurado para 30 días. No usar datos personales reales: la Function URL es pública y CORS no sustituye autenticación o autorización. Las claves AWS y de Gemini se entregan al proceso de despliegue mediante variables de entorno; no se guardan en el repositorio.
 
 **Arquitectura:** GitHub Pages llama a Lambda para guardar, consultar y borrar planes, y Lambda accede a DynamoDB. La ruta `/ia` hace de proxy a Gemini cuando el usuario no tiene una clave propia. Si AWS no está configurado o la API falla, el historial usa `localStorage` (`rutaclara.planes`). La reserva de cinco ejecuciones simultáneas reduce el riesgo de exceder límites durante la demo; no es un control de autenticación ni una garantía de costo.
+
+## Disponibilidad de la IA y validación con QA
+
+**Requerimiento:** garantizar que la IA responda de forma consistente durante la demostración, aun ante límites de cuota o cambios en la disponibilidad de modelos.
+
+**Hallazgos de QA:** las pruebas en navegador detectaron tres problemas: (1) el proxy no reenviaba el esquema de respuesta y una respuesta incompleta dejaba la pantalla en blanco; (2) la explicación de carga caía de forma intermitente al modo sin IA; (3) las claves nuevas de Gemini ya no tienen acceso a `gemini-2.5-flash` (HTTP 404).
+
+**Decisión técnica:** el proxy reenvía `responseSchema` y la app valida cada respuesta antes de mostrarla. La Lambda prueba en orden `gemini-2.5-flash`, `gemini-3.5-flash-lite` y `gemini-2.5-flash-lite` (6 s por intento, ~22 s en total) y, si ninguno responde, usa Amazon Nova Lite en Bedrock. Con clave propia, el navegador sigue la misma cadena de modelos y, si falla, recurre al proxy de AWS. Cuando la IA no está disponible, la interfaz muestra el motivo y continúa con la explicación local. En todos los casos las cifras provienen del motor determinista.
+

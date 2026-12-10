@@ -67,7 +67,7 @@ Los costos y ubicaciones de este caso son ficticios y aproximados; no son una co
 
 ## La IA
 
-RutaClara puede usar **Gemini 2.5 Flash** si el usuario activa la IA y agrega su propia clave. La IA ayuda a:
+RutaClara usa **Gemini** (2.5 Flash, con respaldo en 3.5 Flash-Lite y 2.5 Flash-Lite) mediante el proxy de AWS o con una clave propia, y **Amazon Nova Lite** en Bedrock como último respaldo. La IA ayuda a:
 
 - Interpretar una solicitud escrita en lenguaje natural.
 - Explicar el resumen del plan.
@@ -268,14 +268,15 @@ Consulta la [bitácora de uso de IA](docs/bitacora-ia.md) para conocer las decis
 
 ## Arquitectura en AWS
 
-La demo guarda planes en DynamoDB y ofrece Gemini 2.5 Flash mediante una Lambda. GitHub Pages consume la URL pública de la función desde `VITE_API_URL`; si no hay conexión con AWS, el historial usa `localStorage`.
+La demo guarda planes en DynamoDB y ofrece IA mediante una Lambda: prueba varios modelos de Gemini y, si ninguno responde, Amazon Nova Lite en Bedrock. GitHub Pages consume la URL pública de la función desde `VITE_API_URL`; si no hay conexión con AWS, el historial usa `localStorage`.
 
 ```mermaid
 flowchart LR
   UI[App React en GitHub Pages] -->|VITE_API_URL| URL[Lambda Function URL pública]
   URL --> API[Lambda Node.js 22 · rutaclara-api]
   API --> DB[(DynamoDB · rutaclara-planes)]
-  API -->|si hay clave en Lambda| GEM[Gemini 2.5 Flash]
+  API -->|si hay clave en Lambda| GEM[Gemini 2.5 Flash / 3.5 Flash-Lite / 2.5 Flash-Lite]
+  API -->|respaldo| NOVA[Amazon Nova Lite en Bedrock]
   UI -->|respaldo cuando AWS no responde| LS[localStorage · rutaclara.planes]
 ```
 
