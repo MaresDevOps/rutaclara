@@ -11,7 +11,13 @@ import {
 const DAY_SECONDS = 24 * 60 * 60;
 const BODY_LIMIT = 200 * 1024;
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+const GEMINI_REINTENTABLES = new Set([429, 500, 502, 503, 504]);
 const TIPOS = new Set(['personal', 'carga']);
+
+function esErrorDeRed(error) {
+  return error instanceof TypeError ||
+    (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name));
+}
 
 function respuesta(statusCode, body) {
   return {
@@ -162,21 +168,61 @@ export function crearHandler(doc, fetchFn = fetch, env = process.env) {
         },
         ...(sistema ? { systemInstruction: { parts: [{ text: sistema }] } } : {}),
       };
-      try {
-        const upstream = await fetchFn(GEMINI_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-          signal: AbortSignal.timeout(15_000),
-          body: JSON.stringify(payload),
-        });
-        if (!upstream.ok) return respuesta(502, { error: `Gemini respondió con HTTP ${upstream.status}.` });
-        const resultado = await upstream.json();
-        const texto = resultado.candidates?.[0]?.content?.parts?.map((parte) => parte.text ?? '').join('').trim();
-        if (!texto) return respuesta(502, { error: 'Gemini devolvió una respuesta vacía.' });
+      for (let intento = 1; intento <= 2; intento += 1) {
+        let upstream;
+        try {
+          upstream = await fetchFn(GEMINI_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+            signal: AbortSignal.timeout(8_000),
+            body: JSON.stringify(payload),
+          });
+        } catch (error) {
+          const reintentable = esErrorDeRed(error);
+          console.error({ status: 'network', attempt: intento });
+          if (reintentable && intento < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 600));
+            continue;
+          }
+          return respuesta(502, { error: 'No fue posible conectar con Gemini.' });
+        }
+
+        if (!upstream.ok) {
+          console.error({ status: upstream.status, attempt: intento });
+          if (GEMINI_REINTENTABLES.has(upstream.status) && intento < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 600));
+            continue;
+          }
+          return respuesta(502, { error: `Gemini respondió con HTTP ${upstream.status}.` });
+        }
+
+        let resultado;
+        try {
+          resultado = await upstream.json();
+        } catch (error) {
+          if (esErrorDeRed(error)) {
+            console.error({ status: upstream.status ?? 'network', attempt: intento });
+            if (intento < 2) {
+              await new Promise((resolve) => setTimeout(resolve, 600));
+              continue;
+            }
+          } else {
+            console.error({ status: upstream.status ?? 'unknown', attempt: intento });
+          }
+          return respuesta(502, { error: 'No fue posible conectar con Gemini.' });
+        }
+        const texto = resultado?.candidates?.[0]?.content?.parts?.map((parte) => parte.text ?? '').join('').trim();
+        if (!texto) {
+          console.error({ status: upstream.status ?? 200, attempt: intento });
+          if (intento < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 600));
+            continue;
+          }
+          return respuesta(502, { error: 'Gemini devolvió una respuesta vacía.' });
+        }
         return respuesta(200, { texto });
-      } catch {
-        return respuesta(502, { error: 'No fue posible conectar con Gemini.' });
       }
+      return respuesta(502, { error: 'No fue posible conectar con Gemini.' });
     }
 
     const coincidencia = ruta.match(/^\/planes\/([^/]+)$/);

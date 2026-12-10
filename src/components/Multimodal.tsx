@@ -165,6 +165,7 @@ export function Multimodal({ iaActiva }: { iaActiva: boolean }) {
   const [cargandoIA, setCargandoIA] = useState(false);
   const [explicacion, setExplicacion] = useState<string | null>(null);
   const [modoSinIA, setModoSinIA] = useState(false);
+  const [errorIA, setErrorIA] = useState<string | null>(null);
 
   const plan = useMemo(() => planificarCarga(envio), [envio]);
   const vista = useMemo(
@@ -177,6 +178,7 @@ export function Multimodal({ iaActiva }: { iaActiva: boolean }) {
     setFirmaVista(null);
     setExplicacion(null);
     setModoSinIA(false);
+    setErrorIA(null);
   }
 
   function aplicarPreset(preset: (typeof PRESETS)[number]) {
@@ -184,6 +186,7 @@ export function Multimodal({ iaActiva }: { iaActiva: boolean }) {
     setFirmaVista(null);
     setExplicacion(null);
     setModoSinIA(false);
+    setErrorIA(null);
   }
 
   async function explicarConIA() {
@@ -208,9 +211,11 @@ export function Multimodal({ iaActiva }: { iaActiva: boolean }) {
       });
       setExplicacion(await generarTexto(prompt, SISTEMA_IA));
       setModoSinIA(false);
-    } catch {
+      setErrorIA(null);
+    } catch (error) {
       setExplicacion([plan.razon, ...plan.elegido.advertencias].filter(Boolean).join('\n'));
       setModoSinIA(true);
+      setErrorIA(error instanceof Error ? error.message : 'Error desconocido.');
     } finally {
       setCargandoIA(false);
     }
@@ -297,6 +302,7 @@ export function Multimodal({ iaActiva }: { iaActiva: boolean }) {
             setFirmaVista(null);
             setExplicacion(null);
             setModoSinIA(false);
+            setErrorIA(null);
           }}
         />
       </aside>
@@ -348,6 +354,9 @@ export function Multimodal({ iaActiva }: { iaActiva: boolean }) {
                     <Boton variante="secundario" onClick={explicarConIA} disabled={cargandoIA}>Reintentar IA</Boton>
                   )}
                 </div>
+                {modoSinIA && errorIA && (
+                  <p className="mt-1 text-xs text-slate-500">No se pudo usar la IA: {errorIA}</p>
+                )}
                 {explicacion && <p className="mt-2 whitespace-pre-wrap rounded-lg bg-violet-50 p-3 text-sm text-violet-900">{explicacion}</p>}
                 {(modoSinIA || !iaActiva) && plan.elegido.advertencias.length > 0 && (
                   <ul className="mt-2 space-y-1 text-xs text-amber-800">

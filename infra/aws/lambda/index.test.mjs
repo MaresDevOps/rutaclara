@@ -145,6 +145,81 @@ describe('API Lambda de RutaClara', () => {
     expect(payload.generationConfig.responseSchema).toEqual(schema);
   });
 
+  it('reintenta una respuesta 503 y devuelve el texto si el segundo intento funciona', async () => {
+    const fetchFn = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ candidates: [{ content: { parts: [{ text: 'Respuesta recuperada' }] } }] }),
+      });
+    const api = crearHandler(clienteFalso(), fetchFn, { GEMINI_API_KEY: 'clave-de-prueba' });
+    const response = await api(evento('POST', '/ia', { prompt: 'hola' }));
+
+    expect(response.statusCode).toBe(200);
+    expect(json(response)).toEqual({ texto: 'Respuesta recuperada' });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(fetchFn.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('devuelve 502 después de reintentar dos respuestas 429', async () => {
+    const fetchFn = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 429 })
+      .mockResolvedValueOnce({ ok: false, status: 429 });
+    const api = crearHandler(clienteFalso(), fetchFn, { GEMINI_API_KEY: 'clave-de-prueba' });
+    const response = await api(evento('POST', '/ia', { prompt: 'hola' }));
+
+    expect(response.statusCode).toBe(502);
+    expect(json(response)).toEqual({ error: 'Gemini respondió con HTTP 429.' });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('reintenta una falla de red', async () => {
+    const fetchFn = vi.fn()
+      .mockRejectedValueOnce(new TypeError('fetch failed'))
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ candidates: [{ content: { parts: [{ text: 'Respuesta recuperada' }] } }] }),
+      });
+    const api = crearHandler(clienteFalso(), fetchFn, { GEMINI_API_KEY: 'clave-de-prueba' });
+    const response = await api(evento('POST', '/ia', { prompt: 'hola' }));
+
+    expect(response.statusCode).toBe(200);
+    expect(json(response)).toEqual({ texto: 'Respuesta recuperada' });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('reintenta una respuesta 200 sin texto', async () => {
+    const fetchFn = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ candidates: [{ content: { parts: [{ text: '   ' }] } }] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ candidates: [{ content: { parts: [{ text: 'Respuesta recuperada' }] } }] }),
+      });
+    const api = crearHandler(clienteFalso(), fetchFn, { GEMINI_API_KEY: 'clave-de-prueba' });
+    const response = await api(evento('POST', '/ia', { prompt: 'hola' }));
+
+    expect(response.statusCode).toBe(200);
+    expect(json(response)).toEqual({ texto: 'Respuesta recuperada' });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('no reintenta errores 400 de Gemini', async () => {
+    const fetchFn = vi.fn().mockResolvedValue({ ok: false, status: 400 });
+    const api = crearHandler(clienteFalso(), fetchFn, { GEMINI_API_KEY: 'clave-de-prueba' });
+    const response = await api(evento('POST', '/ia', { prompt: 'hola' }));
+
+    expect(response.statusCode).toBe(502);
+    expect(json(response)).toEqual({ error: 'Gemini respondió con HTTP 400.' });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['array', []],
     ['string', 'schema'],

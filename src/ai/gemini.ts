@@ -4,7 +4,8 @@ const MODEL = 'gemini-2.5-flash';
 const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 const API = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
 const KEY_STORAGE = 'rutaclara.geminiKey';
-const TIMEOUT_MS = 20_000;
+const PROXY_TIMEOUT_MS = 25_000;
+const DIRECT_TIMEOUT_MS = 20_000;
 
 export interface CambioEscenario {
   horaEntrada?: string;
@@ -47,7 +48,7 @@ async function generar(
   const key = getGeminiKey();
   if (!key && API) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const timeout = setTimeout(() => controller.abort(), PROXY_TIMEOUT_MS);
     try {
       const response = await fetch(`${API}/ia`, {
         method: 'POST',
@@ -66,7 +67,7 @@ async function generar(
       return payload.texto.trim();
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
-        throw new Error('La solicitud a la IA superó el límite de 20 segundos.');
+        throw new Error('La solicitud a la IA superó el límite de 25 segundos.');
       }
       throw error;
     } finally {
@@ -76,7 +77,7 @@ async function generar(
   if (!key) throw new Error('Configura una clave de Gemini o activa la IA de AWS para usar esta función.');
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), DIRECT_TIMEOUT_MS);
   try {
     const generationConfig: Record<string, unknown> = {
       temperature: 0.2,

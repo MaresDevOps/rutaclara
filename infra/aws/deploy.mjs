@@ -160,7 +160,7 @@ async function asegurarFuncion(roleArn) {
     Handler: 'index.handler',
     Role: roleArn,
     Description: 'API de RutaClara para guardar planes y explicar con Gemini.',
-    Timeout: 20,
+    Timeout: 25,
     MemorySize: 256,
     Code: { ZipFile: codigo },
     Environment: entorno,
@@ -192,7 +192,7 @@ async function asegurarFuncion(roleArn) {
       Handler: 'index.handler',
       Role: roleArn,
       Description: 'API de RutaClara para guardar planes y explicar con Gemini.',
-      Timeout: 20,
+      Timeout: 25,
       MemorySize: 256,
       Environment: entorno,
     }));
