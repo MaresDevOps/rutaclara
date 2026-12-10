@@ -93,3 +93,17 @@ La clave de Gemini se guarda en `localStorage` y se envía a Google en las solic
 - [Borradores para pedir direcciones](../src/components/Preguntas.tsx)
 - [Motor determinista](../src/engine/planificador.ts)
 - [Datos del caso de ejemplo](../src/data/ejemplo.ts)
+
+## Ampliación a carga multimodal
+
+**Solicitud de Jorge:** agregar rutas aéreas y marítimas “ya que Traxión hace todo eso”.
+
+**Revisión y decisión:** se revisó la información pública de [traxion.global](https://traxion.global/). Sus servicios de carga incluyen logística aérea y marítima (TRAXION Logistics), intermodal ferroviario (V Modal), operación portuaria y transfronteriza (AFN), farmacéutica (Medistik), refrigerada y transfronteriza (Egoba), especializada y peligrosa (El Bisonte), y 3PL (Solistica). LiPU presta transporte de personal por carretera. Por eso se agregó **Carga multimodal** como módulo independiente para mercancías; el planeador de personal del Eje 1 conserva su alcance y comportamiento.
+
+**Decisión técnica:** el motor de carga es determinista y separado del módulo de personal. Explora una red explícita de nodos y modos, calcula costo, tiempo y CO₂ con tarifas de referencia ficticias, y deja visible cuándo se aplican recargos, despacho aduanal o tiempos fronterizos. La IA no elige ni modifica una ruta.
+
+**Instrucción de sistema de Gemini para explicar una ruta de carga** (copiada literalmente de `src/components/Multimodal.tsx`):
+
+> Eres analista de logística de Traxión. Explica en español claro, en máximo 5 viñetas, por qué el motor eligió esta ruta de carga y qué riesgos vigilar. No cambies cifras ni inventes datos: usa solo el JSON.
+
+**Datos enviados a Gemini:** solo el resumen del envío (origen y destino, peso, volumen, plazo, tipo y prioridad), el itinerario elegido sin geometrías, métricas resumidas de alternativas y la razón del motor. No se envían nombres, direcciones, identificadores ni otros datos personales. Si Gemini no está activo o falla, la interfaz muestra la razón y las advertencias locales con la insignia “Modo sin IA”.

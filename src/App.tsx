@@ -4,6 +4,7 @@ import { Asistente, resumenParaIA } from './components/Asistente';
 import { ClaveGemini } from './components/ClaveGemini';
 import { Colaboradores, descargar } from './components/Colaboradores';
 import { Mapa } from './components/Mapa';
+import { Multimodal } from './components/Multimodal';
 import { Preguntas } from './components/Preguntas';
 import { Reglas } from './components/Reglas';
 import { Alternativas, Indicadores, Itinerarios, ReglasVerificadas, RespuestasCaso } from './components/Resultados';
@@ -38,6 +39,7 @@ export default function App() {
   const [iaActiva, setIaActiva] = useState(() => !!getGeminiKey());
   const [verClave, setVerClave] = useState(false);
   const [foco, setFoco] = useState<'todo' | 'origen'>('todo');
+  const [seccion, setSeccion] = useState<'personal' | 'multimodal'>('personal');
 
   const viaje: ModeloViaje = modo === 'calles' && viajeCalles ? viajeCalles : modeloEstimado;
   const plan = useMemo(() => planificar(escenario, viaje), [escenario, viaje]);
@@ -89,33 +91,59 @@ export default function App() {
             <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-8 w-8" />
             <div>
               <h1 className="text-lg leading-tight font-bold text-marca-900">RutaClara</h1>
-              <p className="text-xs text-slate-500">Planeación de rutas de personal con reglas + IA · Hackatón Bécalos Traxión · Eje 1</p>
+              <p className="text-xs text-slate-500">Planeación de rutas con reglas + IA · Hackatón Bécalos Traxión</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs">
-              {(['estimado', 'calles'] as const).map((m) => (
+            <nav aria-label="Módulos de RutaClara" className="flex rounded-lg bg-slate-100 p-0.5 text-xs" role="tablist">
+              {([
+                ['personal', '👥 Personal · LiPU (Eje 1)'],
+                ['multimodal', '🌎 Carga multimodal'],
+              ] as const).map(([id, etiqueta]) => (
                 <button
-                  key={m}
-                  onClick={() => setModo(m)}
-                  className={`rounded-md px-2.5 py-1 font-medium ${modo === m ? 'bg-white text-marca-700 shadow' : 'text-slate-500'}`}
-                  title={m === 'calles' ? 'Tiempos y distancias por calles reales (OpenStreetMap · OSRM)' : 'Estimación sin internet'}
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={seccion === id}
+                  onClick={() => setSeccion(id)}
+                  className={`rounded-md px-2.5 py-1 font-medium ${seccion === id ? 'bg-white text-marca-700 shadow' : 'text-slate-500'}`}
                 >
-                  {m === 'estimado' ? '📐 Tiempos estimados' : '🛣️ Calles reales'}
+                  {etiqueta}
                 </button>
               ))}
-            </div>
-            {estadoCalles === 'cargando' && <span className="flex items-center gap-1 text-xs text-slate-500"><Spinner /> Consultando calles…</span>}
-            {estadoCalles === 'error' && <Insignia tono="rojo">Sin conexión a OSRM: usando estimación</Insignia>}
+            </nav>
+            {seccion === 'personal' && (
+              <>
+                <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs">
+                  {(['estimado', 'calles'] as const).map((m) => (
+                    <button
+                      key={m}
+                      onClick={() => setModo(m)}
+                      className={`rounded-md px-2.5 py-1 font-medium ${modo === m ? 'bg-white text-marca-700 shadow' : 'text-slate-500'}`}
+                      title={m === 'calles' ? 'Tiempos y distancias por calles reales (OpenStreetMap · OSRM)' : 'Estimación sin internet'}
+                    >
+                      {m === 'estimado' ? '📐 Tiempos estimados' : '🛣️ Calles reales'}
+                    </button>
+                  ))}
+                </div>
+                {estadoCalles === 'cargando' && <span className="flex items-center gap-1 text-xs text-slate-500"><Spinner /> Consultando calles…</span>}
+                {estadoCalles === 'error' && <Insignia tono="rojo">Sin conexión a OSRM: usando estimación</Insignia>}
+              </>
+            )}
             <Boton variante={iaActiva ? 'ia' : 'secundario'} onClick={() => setVerClave(true)}>
               {iaActiva ? '✨ IA activa' : '✨ Activar IA'}
             </Boton>
-            <Boton variante="secundario" onClick={() => descargar('itinerario.csv', itinerarioCSV(plan, escenario))}>⬇️ Itinerario</Boton>
-            <Boton variante="secundario" onClick={() => descargar('plan.json', resumenParaIA(plan, escenario), 'application/json')}>⬇️ JSON</Boton>
+            {seccion === 'personal' && (
+              <>
+                <Boton variante="secundario" onClick={() => descargar('itinerario.csv', itinerarioCSV(plan, escenario))}>⬇️ Itinerario</Boton>
+                <Boton variante="secundario" onClick={() => descargar('plan.json', resumenParaIA(plan, escenario), 'application/json')}>⬇️ JSON</Boton>
+              </>
+            )}
           </div>
         </div>
       </header>
 
+      {seccion === 'personal' ? (
       <main className="mx-auto grid max-w-[1600px] gap-4 p-4 xl:grid-cols-[420px_1fr]">
         <aside className="no-print space-y-4">
           <Solicitud escenario={escenario} iaActiva={iaActiva} onAplicar={aplicar} />
@@ -151,6 +179,9 @@ export default function App() {
           </footer>
         </div>
       </main>
+      ) : (
+        <Multimodal iaActiva={iaActiva} />
+      )}
       {verClave && <ClaveGemini onCambio={setIaActiva} onCerrar={() => setVerClave(false)} />}
     </div>
   );

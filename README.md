@@ -6,6 +6,8 @@
 
 Proyecto para el Hackatón Bécalos Traxión Tech Challenge · Eje 1.
 
+La app conserva su planeador de personal y añade una pestaña independiente para rutas de carga multimodal. Aéreo y marítimo se aplican solo a mercancías.
+
 ## El problema
 
 Planear el transporte de personal suele hacerse a mano, entre hojas de cálculo, llamadas y conocimiento local. Eso facilita errores de capacidad, viajes que superan dos horas y rutas basadas en direcciones incompletas. También cuesta explicar por qué se eligió una combinación de unidades y quién sigue pendiente de confirmar sus datos.
@@ -19,6 +21,8 @@ RutaClara convierte la solicitud y las ubicaciones disponibles en una propuesta 
 - **Empresa cliente:** obtiene una propuesta de unidades, horarios y costos de referencia que puede revisar antes de publicarla.
 
 ## Qué hace
+
+Ofrece dos módulos separados: **Personal · LiPU (Eje 1)** y **Carga multimodal** para envíos terrestres, ferroviarios, marítimos y aéreos. El segundo no modifica el comportamiento del planeador de personal.
 
 El caso de demostración usa datos ficticios: **52 colaboradores salen de Chalco hacia la Planta Cuautitlán Izcalli (Parque Industrial Cuamatla)** para entrar a las **06:00**. La flota disponible tiene vans de 15 pasajeros y autobuses de 40.
 
@@ -110,6 +114,8 @@ src/
 │   └── types.ts
 ├── engine/
 │   ├── planificador.ts
+│   ├── multimodal.ts
+│   ├── multimodal.test.ts
 │   ├── geo.ts
 │   ├── tiempo.ts
 │   └── osrm.ts
@@ -118,7 +124,8 @@ src/
 │   ├── queSiLocal.ts
 │   └── gemini.ts
 ├── data/
-│   └── ejemplo.ts
+│   ├── ejemplo.ts
+│   └── nodos.ts
 └── components/
     ├── Solicitud.tsx      # solicitud en texto → escenario
     ├── Reglas.tsx         # reglas y flota editables
@@ -128,6 +135,7 @@ src/
     ├── Preguntas.tsx      # datos faltantes y WhatsApp
     ├── Asistente.tsx      # chat “¿y si…?” y explicación
     ├── Comparacion.tsx    # antes vs. escenario
+    ├── Multimodal.tsx    # planeación de carga y mapa de modos
     └── ClaveGemini.tsx    # activar IA
 ```
 
@@ -190,6 +198,50 @@ C53,Andrea López Cruz,Calle Hidalgo 123,Covadonga,19.2740,-98.8880
 ## Impacto esperado
 
 Esperamos que una planificación asistida ayude a reducir unidades ociosas y costos, mantener acotado el tiempo a bordo, detectar a tiempo a las personas que faltan por ubicar y llevar la preparación inicial de horas a minutos. Son objetivos del prototipo, no resultados medidos en una operación real.
+
+## Carga multimodal (aérea, marítima, ferroviaria y terrestre)
+
+Este módulo amplía RutaClara con planeación de **carga**, en una pestaña aparte. No cambia el planeador de personal LiPU. La información pública de [Traxión](https://traxion.global/) describe servicios de logística aérea y marítima de TRAXION Logistics, intermodal de V Modal, operaciones portuarias y transfronterizas de AFN, cadena farmacéutica de Medistik, refrigerados y cruces de Egoba, carga especializada de El Bisonte y 3PL de Solistica. El transporte de personal LiPU sigue siendo terrestre. Aire y mar se usan aquí solo para carga.
+
+### Cómo arma una ruta
+
+- El mapa del motor es un grafo dirigido en ambos sentidos con 20 nodos de México, Estados Unidos y China.
+- Por carretera se conectan nodos terrestres a una distancia geográfica máxima de 4,000 km; se aplica un factor estimado de 1.3. El tren usa conexiones ferroviarias definidas y calcula el camino más corto entre nodos de riel. El avión conecta aeropuertos habilitados; el barco usa únicamente las rutas marítimas y puntos intermedios configurados.
+- Una búsqueda determinista recorre rutas de hasta cuatro tramos, no repite nodos y no permite dos tramos consecutivos del mismo modo.
+- Se calcula costo, tiempo y CO₂ para cada tramo. El motor conserva la mejor ruta de cada secuencia de modos, descarta duplicados y compara costo, tiempo y CO₂ con la prioridad elegida. En modo balance usa pesos de 0.45, 0.40 y 0.15, respectivamente.
+- Se elige la mejor alternativa que cumple el plazo. Si ninguna llega a tiempo, se muestra la más rápida con una advertencia. Los recargos por carga especial, despacho internacional y cruce fronterizo se hacen visibles.
+
+### Tarifas de referencia
+
+Son **valores ficticios de demostración**, no cotizaciones de Traxión. El motor los exporta como `TARIFAS` en `src/engine/multimodal.ts`.
+
+| Modo | Capacidad / base de cobro | Tarifa y tiempo estimado por tramo | Factor de CO₂ |
+| --- | --- | --- | --- |
+| Terrestre | Camión: 24,000 kg / 80 m³; se redondea a camiones completos | `n.º camiones × $32 MXN × km`; `km / 55 + 1 h` | 0.062 kg CO₂ por tonelada-km |
+| Ferroviario | Contenedor 40': 26,000 kg / 67 m³ | `n.º contenedores × $9 MXN × km`; `km / 35 + 12 h` | 0.022 kg CO₂ por tonelada-km |
+| Marítimo | Contenedor: 26,000 kg / 67 m³ | `n.º contenedores × $7 MXN × km`; `km / 30 + 48 h` | 0.010 kg CO₂ por tonelada-km |
+| Aéreo | Peso cobrable: máximo entre kg reales y `m³ × 167` | `$55 MXN × kg cobrable + $3,000 MXN`; `km / 750 + 6 h` | 0.600 kg CO₂ por tonelada-km |
+
+La carga refrigerada agrega 30% al costo; la farmacéutica, 20%; la peligrosa, 50% por aire y 15% en otros modos. Una ruta internacional agrega $8,500 MXN y 24 h por despacho aduanal; un tramo terrestre o ferroviario que cruce la frontera suma otras 12 h. Para 100 t o más por aire se advierte que hacen falta varios vuelos.
+
+### Escenarios rápidos y resultado del motor
+
+Los resultados de esta tabla se obtuvieron ejecutando `planificarCarga` con los datos de cada botón. Los costos son MXN y los tiempos se muestran en horas (o días cuando el recorrido supera 72 h).
+
+| Escenario | Envío | Firma elegida | Tiempo | Costo |
+| --- | --- | --- | ---: | ---: |
+| Contenedor Shanghái → planta | 18,000 kg · 60 m³ · 1,000 h · general · costo | **Barco → Tren → Camión** | **23.5 días (563.4 h)** | **$111,688.99** |
+| Refacción urgente Shanghái → planta | 800 kg · 3 m³ · 72 h · general · tiempo | **Avión → Camión** | **49.6 h** | **$56,427.32** |
+| Medicamento CDMX → Cancún | 500 kg · 2 m³ · 24 h · farmacéutica · tiempo | **Camión → Avión** | **9.1 h** | **$37,207.59** |
+| Exportación Monterrey → Houston | 20,000 kg · 70 m³ · 200 h · general · balance | **Camión** | **52.7 h** | **$36,157.55** |
+| Refrigerado Tijuana → Mérida | 10,000 kg · 30 m³ · 200 h · refrigerada · balance | **Camión** | **71.9 h** | **$162,265.15** |
+
+### Alcance y límites de esta demostración
+
+- Las distancias son estimadas a partir de coordenadas; el motor no consulta horarios, frecuencias, disponibilidad, tarifas ni rutas comerciales en tiempo real.
+- La red ferroviaria y los carriles marítimos son ejemplos configurados, no una promesa de servicio directo.
+- Los costos, factores de emisión, velocidades y recargos son referencias ficticias. Antes de operar, deben sustituirse por datos comerciales, regulatorios y ambientales validados.
+- Los enlaces de carga aérea y marítima son propuestas de trayecto; aduanas, capacidad, mercancías peligrosas, cadena fría y conexiones reales requieren revisión humana.
 
 ## Limitaciones honestas
 
