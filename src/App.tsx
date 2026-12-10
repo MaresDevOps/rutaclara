@@ -1,0 +1,157 @@
+import { useEffect, useMemo, useState } from 'react';
+import { getGeminiKey } from './ai/gemini';
+import { Asistente, resumenParaIA } from './components/Asistente';
+import { ClaveGemini } from './components/ClaveGemini';
+import { Colaboradores, descargar } from './components/Colaboradores';
+import { Mapa } from './components/Mapa';
+import { Preguntas } from './components/Preguntas';
+import { Reglas } from './components/Reglas';
+import { Alternativas, Indicadores, Itinerarios, ReglasVerificadas, RespuestasCaso } from './components/Resultados';
+import { Solicitud } from './components/Solicitud';
+import { Boton, Insignia, Spinner } from './components/ui';
+import { escenarioEjemplo } from './data/ejemplo';
+import type { Escenario, LatLng, ModeloViaje, Plan } from './domain/types';
+import { modeloEstimado } from './engine/geo';
+import { geometriaRuta, matrizOSRM } from './engine/osrm';
+import { generarParadas, planificar } from './engine/planificador';
+
+type Modo = 'estimado' | 'calles';
+
+function itinerarioCSV(plan: Plan, esc: Escenario): string {
+  const nombres = new Map(esc.colaboradores.map((c) => [c.id, c.nombre]));
+  const filas = ['unidad,tipo,orden,parada,hora,colaborador,minutos_a_bordo'];
+  plan.rutas.forEach((r) =>
+    r.paradas.forEach((p, k) =>
+      p.suben.forEach((id) => filas.push([r.id, r.tipo.nombre, k + 1, p.nombre, p.hora, nombres.get(id), p.minutosABordo].join(','))),
+    ),
+  );
+  return filas.join('\n');
+}
+
+export default function App() {
+  const [escenario, setEscenario] = useState<Escenario>(escenarioEjemplo);
+  const [modo, setModo] = useState<Modo>('estimado');
+  const [viajeCalles, setViajeCalles] = useState<ModeloViaje | null>(null);
+  const [estadoCalles, setEstadoCalles] = useState<'idle' | 'cargando' | 'error'>('idle');
+  const [geometrias, setGeometrias] = useState<Record<string, LatLng[]>>({});
+  const [seleccion, setSeleccion] = useState<string | null>(null);
+  const [iaActiva, setIaActiva] = useState(() => !!getGeminiKey());
+  const [verClave, setVerClave] = useState(false);
+  const [foco, setFoco] = useState<'todo' | 'origen'>('todo');
+
+  const viaje: ModeloViaje = modo === 'calles' && viajeCalles ? viajeCalles : modeloEstimado;
+  const plan = useMemo(() => planificar(escenario, viaje), [escenario, viaje]);
+
+  // Puntos para la matriz de calles reales: paradas + planta (las paradas no dependen del modelo de viaje).
+  const clavePuntos = useMemo(() => {
+    const { paradas } = generarParadas(escenario);
+    return JSON.stringify([...paradas.map((p) => p.ubicacion), escenario.planta.ubicacion]);
+  }, [escenario]);
+
+  useEffect(() => {
+    if (modo !== 'calles') return;
+    let vigente = true;
+    setEstadoCalles('cargando');
+    matrizOSRM(JSON.parse(clavePuntos) as LatLng[], 1)
+      .then((m) => vigente && (setViajeCalles(() => m), setEstadoCalles('idle')))
+      .catch(() => vigente && (setEstadoCalles('error'), setModo('estimado')));
+    return () => {
+      vigente = false;
+    };
+  }, [modo, clavePuntos]);
+
+  useEffect(() => {
+    let vigente = true;
+    setGeometrias({});
+    Promise.all(
+      plan.rutas.map(async (r) => [r.id, await geometriaRuta([...r.paradas.map((p) => p.ubicacion), escenario.planta.ubicacion])] as const),
+    ).then((pares) => {
+      if (!vigente) return;
+      const g: Record<string, LatLng[]> = {};
+      for (const [id, geo] of pares) if (geo) g[id] = geo;
+      setGeometrias(g);
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [plan, escenario.planta.ubicacion]);
+
+  const aplicar = (e: Escenario) => {
+    setSeleccion(null);
+    setEscenario(e);
+  };
+
+  return (
+    <div className="min-h-full">
+      <header className="no-print sticky top-0 z-[1000] border-b border-slate-200 bg-white/90 backdrop-blur">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+          <div className="flex items-center gap-3">
+            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-8 w-8" />
+            <div>
+              <h1 className="text-lg leading-tight font-bold text-marca-900">RutaClara</h1>
+              <p className="text-xs text-slate-500">Planeación de rutas de personal con reglas + IA · Hackatón Bécalos Traxión · Eje 1</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs">
+              {(['estimado', 'calles'] as const).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setModo(m)}
+                  className={`rounded-md px-2.5 py-1 font-medium ${modo === m ? 'bg-white text-marca-700 shadow' : 'text-slate-500'}`}
+                  title={m === 'calles' ? 'Tiempos y distancias por calles reales (OpenStreetMap · OSRM)' : 'Estimación sin internet'}
+                >
+                  {m === 'estimado' ? '📐 Tiempos estimados' : '🛣️ Calles reales'}
+                </button>
+              ))}
+            </div>
+            {estadoCalles === 'cargando' && <span className="flex items-center gap-1 text-xs text-slate-500"><Spinner /> Consultando calles…</span>}
+            {estadoCalles === 'error' && <Insignia tono="rojo">Sin conexión a OSRM: usando estimación</Insignia>}
+            <Boton variante={iaActiva ? 'ia' : 'secundario'} onClick={() => setVerClave(true)}>
+              {iaActiva ? '✨ IA activa' : '✨ Activar IA'}
+            </Boton>
+            <Boton variante="secundario" onClick={() => descargar('itinerario.csv', itinerarioCSV(plan, escenario))}>⬇️ Itinerario</Boton>
+            <Boton variante="secundario" onClick={() => descargar('plan.json', resumenParaIA(plan, escenario), 'application/json')}>⬇️ JSON</Boton>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto grid max-w-[1600px] gap-4 p-4 xl:grid-cols-[420px_1fr]">
+        <aside className="no-print space-y-4">
+          <Solicitud escenario={escenario} iaActiva={iaActiva} onAplicar={aplicar} />
+          <Reglas escenario={escenario} onCambio={aplicar} />
+          <Colaboradores escenario={escenario} plan={plan} onCambio={aplicar} />
+          <Boton variante="fantasma" className="w-full text-xs" onClick={() => aplicar(escenarioEjemplo())}>↺ Restablecer caso del reto</Boton>
+        </aside>
+
+        <div className="min-w-0 space-y-4">
+          <Indicadores plan={plan} />
+          <div className="grid gap-4 2xl:grid-cols-[1fr_420px]">
+            <div className="relative h-[480px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <Mapa escenario={escenario} plan={plan} geometrias={geometrias} unidadSeleccionada={seleccion} foco={foco} />
+              <div className="absolute top-3 right-3 z-[500] flex rounded-lg bg-white/95 p-0.5 text-xs shadow">
+                {(['todo', 'origen'] as const).map((f) => (
+                  <button key={f} onClick={() => setFoco(f)} className={`rounded-md px-2 py-1 ${foco === f ? 'bg-marca-600 text-white' : 'text-slate-600'}`}>
+                    {f === 'todo' ? 'Ruta completa' : 'Zona de paradas'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <Asistente plan={plan} escenario={escenario} viaje={viaje} iaActiva={iaActiva} onAplicar={aplicar} />
+          </div>
+          <RespuestasCaso plan={plan} escenario={escenario} />
+          <Itinerarios plan={plan} escenario={escenario} seleccion={seleccion} onSeleccion={setSeleccion} />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Alternativas plan={plan} />
+            <ReglasVerificadas plan={plan} />
+          </div>
+          <Preguntas plan={plan} escenario={escenario} iaActiva={iaActiva} />
+          <footer className="pb-6 text-center text-[11px] text-slate-400">
+            Datos ficticios para el Hackatón Bécalos Traxión Tech Challenge (dic. 2026). Mapas © OpenStreetMap · rutas OSRM · IA Gemini 2.5 Flash.
+          </footer>
+        </div>
+      </main>
+      {verClave && <ClaveGemini onCambio={setIaActiva} onCerrar={() => setVerClave(false)} />}
+    </div>
+  );
+}
