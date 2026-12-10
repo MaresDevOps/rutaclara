@@ -14,6 +14,7 @@ import {
   type Prioridad,
   type TipoCarga,
 } from '../engine/multimodal';
+import { RecargaTeselas } from './RecargaTeselas';
 import { Boton, Campo, Insignia, Spinner, Tarjeta, claseInput, pesos } from './ui';
 
 const PRESETS: { nombre: string; envio: Envio }[] = [
@@ -109,6 +110,7 @@ function MapaCarga({ itinerario }: { itinerario: Itinerario }) {
   return (
     <div className="h-[420px] overflow-hidden rounded-xl">
       <MapContainer center={[20, -150]} zoom={3} className="h-full w-full" scrollWheelZoom>
+        <RecargaTeselas />
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

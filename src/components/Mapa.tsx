@@ -2,6 +2,7 @@ import L from 'leaflet';
 import { useEffect, useMemo } from 'react';
 import { CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet';
 import type { Colaborador, Escenario, LatLng, Plan } from '../domain/types';
+import { RecargaTeselas } from './RecargaTeselas';
 import { colorUnidad } from './ui';
 
 function icono(html: string, tam: number, clase = '') {
@@ -56,6 +57,7 @@ export function Mapa({
 
   return (
     <MapContainer center={[19.45, -99.05]} zoom={10} className="h-full w-full rounded-2xl" scrollWheelZoom>
+      <RecargaTeselas />
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
