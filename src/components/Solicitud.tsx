@@ -89,9 +89,9 @@ export function Solicitud({ escenario, iaActiva, onAplicar }: { escenario: Escen
             {resultado.s.origen && <Insignia tono="azul">De: {resultado.s.origen}</Insignia>}
             {resultado.s.destino && <Insignia tono="azul">A: {resultado.s.destino}</Insignia>}
             {resultado.s.horaEntrada && <Insignia tono="azul">Entrada {resultado.s.horaEntrada}</Insignia>}
-            {resultado.s.capacidades.map((c) => <Insignia key={c} tono="azul">Unidad de {c}</Insignia>)}
+            {(resultado.s.capacidades ?? []).map((c) => <Insignia key={c} tono="azul">Unidad de {c}</Insignia>)}
           </div>
-          {[...resultado.s.faltantes, ...resultado.notas].map((f) => (
+          {[...(resultado.s.faltantes ?? []), ...resultado.notas].map((f) => (
             <p key={f} className="text-amber-700">❓ {f}</p>
           ))}
         </div>

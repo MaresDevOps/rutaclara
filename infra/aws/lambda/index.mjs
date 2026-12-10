@@ -125,7 +125,7 @@ export function crearHandler(doc, fetchFn = fetch, env = process.env) {
     if (metodo === 'POST' && ruta === '/ia') {
       const cuerpo = parsearCuerpo(event);
       if (cuerpo.error) return cuerpo.error;
-      const { sistema, prompt, json } = cuerpo.valor ?? {};
+      const { sistema, prompt, json, schema } = cuerpo.valor ?? {};
       if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 12_000) {
         return respuesta(400, { error: 'prompt debe ser texto no vacío de hasta 12,000 caracteres.' });
       }
@@ -135,6 +135,21 @@ export function crearHandler(doc, fetchFn = fetch, env = process.env) {
       if (json !== undefined && typeof json !== 'boolean') {
         return respuesta(400, { error: 'json debe ser booleano.' });
       }
+      if (schema !== undefined) {
+        const esObjetoPlano = typeof schema === 'object' &&
+          schema !== null &&
+          !Array.isArray(schema) &&
+          Object.getPrototypeOf(schema) === Object.prototype;
+        let schemaJson;
+        try {
+          schemaJson = esObjetoPlano ? JSON.stringify(schema) : undefined;
+        } catch {
+          schemaJson = undefined;
+        }
+        if (typeof schemaJson !== 'string' || schemaJson.length > 4_000) {
+          return respuesta(400, { error: 'schema debe ser un objeto JSON de hasta 4,000 caracteres.' });
+        }
+      }
       if (!env.GEMINI_API_KEY) return respuesta(503, { error: 'La IA no está configurada en el servidor.' });
 
       const payload = {
@@ -142,7 +157,8 @@ export function crearHandler(doc, fetchFn = fetch, env = process.env) {
         generationConfig: {
           temperature: 0.2,
           thinkingConfig: { thinkingBudget: 0 },
-          ...(json ? { responseMimeType: 'application/json' } : {}),
+          ...(json || schema !== undefined ? { responseMimeType: 'application/json' } : {}),
+          ...(schema !== undefined ? { responseSchema: schema } : {}),
         },
         ...(sistema ? { systemInstruction: { parts: [{ text: sistema }] } } : {}),
       };

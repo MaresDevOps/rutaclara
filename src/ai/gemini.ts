@@ -53,7 +53,12 @@ async function generar(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
-        body: JSON.stringify({ prompt, sistema, json: Boolean(responseSchema) }),
+        body: JSON.stringify({
+          prompt,
+          sistema,
+          json: Boolean(responseSchema),
+          ...(responseSchema ? { schema: responseSchema } : {}),
+        }),
       });
       const payload = (await response.json().catch(() => ({}))) as { texto?: string; error?: string };
       if (!response.ok) throw new Error(payload.error ?? `Error de IA (HTTP ${response.status}).`);
@@ -143,11 +148,22 @@ const solicitudSchema = {
 };
 
 export async function interpretarSolicitudIA(texto: string): Promise<SolicitudInterpretada> {
-  return generarJSON<SolicitudInterpretada>(
+  const resultado = await generarJSON<Partial<SolicitudInterpretada>>(
     texto,
     'Interpreta solicitudes de transporte de personal en español. Devuelve solo los datos explícitos, normaliza las horas a HH:MM y enumera los asientos de cada tipo de unidad en capacidades.',
     solicitudSchema,
   );
+  return {
+    ...resultado,
+    capacidades: Array.isArray(resultado.capacidades)
+      ? resultado.capacidades.filter((capacidad): capacidad is number =>
+          typeof capacidad === 'number' && Number.isFinite(capacidad),
+        )
+      : [],
+    faltantes: Array.isArray(resultado.faltantes)
+      ? resultado.faltantes.filter((faltante): faltante is string => typeof faltante === 'string')
+      : [],
+  } as SolicitudInterpretada;
 }
 
 export async function explicarPlanIA(planResumenJson: string): Promise<string> {
@@ -191,9 +207,19 @@ export async function interpretarPreguntaQueSi(
   pregunta: string,
   contexto: string,
 ): Promise<CambioEscenario> {
-  return generarJSON<CambioEscenario>(
+  const resultado = await generarJSON<Partial<CambioEscenario>>(
     `Contexto del escenario:\n${contexto}\n\nPregunta:\n${pregunta}`,
     'Interpreta cambios hipotéticos para un escenario de transporte. Devuelve solo los campos que cambian, con horas HH:MM y tipos de flota identificados como van o bus. En respuesta escribe una sola oración en español que repita claramente el cambio solicitado. No inventes parámetros.',
     cambioSchema,
   );
+  const { soloTipos, ...cambios } = resultado;
+  return {
+    ...cambios,
+    respuesta: typeof resultado.respuesta === 'string' && resultado.respuesta.trim()
+      ? resultado.respuesta
+      : 'Cambio interpretado.',
+    ...(Array.isArray(soloTipos)
+      ? { soloTipos: soloTipos.filter((tipo): tipo is 'van' | 'bus' => tipo === 'van' || tipo === 'bus') }
+      : {}),
+  } as CambioEscenario;
 }

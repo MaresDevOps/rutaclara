@@ -123,7 +123,13 @@ describe('API Lambda de RutaClara', () => {
       json: async () => ({ candidates: [{ content: { parts: [{ text: 'Respuesta de prueba' }] } }] }),
     }));
     const api = crearHandler(clienteFalso(), fetchFn, { GEMINI_API_KEY: 'clave-de-prueba' });
-    const response = await api(evento('POST', '/ia', { prompt: '¿Cuánto tarda?', sistema: 'Responde breve.', json: true }));
+    const schema = { type: 'OBJECT', properties: { respuesta: { type: 'STRING' } } };
+    const response = await api(evento('POST', '/ia', {
+      prompt: '¿Cuánto tarda?',
+      sistema: 'Responde breve.',
+      json: true,
+      schema,
+    }));
     expect(response.statusCode).toBe(200);
     expect(json(response)).toEqual({ texto: 'Respuesta de prueba' });
     expect(fetchFn).toHaveBeenCalledWith(
@@ -136,6 +142,27 @@ describe('API Lambda de RutaClara', () => {
     expect(payload.systemInstruction.parts[0].text).toBe('Responde breve.');
     expect(payload.contents[0].parts[0].text).toBe('¿Cuánto tarda?');
     expect(payload.generationConfig.responseMimeType).toBe('application/json');
+    expect(payload.generationConfig.responseSchema).toEqual(schema);
+  });
+
+  it.each([
+    ['array', []],
+    ['string', 'schema'],
+  ])('rechaza un schema de tipo %s', async (_tipo, schema) => {
+    const api = crearHandler(clienteFalso(), vi.fn(), { GEMINI_API_KEY: 'clave-de-prueba' });
+    const response = await api(evento('POST', '/ia', { prompt: 'hola', schema }));
+    expect(response.statusCode).toBe(400);
+    expect(json(response)).toEqual({ error: 'schema debe ser un objeto JSON de hasta 4,000 caracteres.' });
+  });
+
+  it('rechaza un schema mayor de 4,000 caracteres', async () => {
+    const api = crearHandler(clienteFalso(), vi.fn(), { GEMINI_API_KEY: 'clave-de-prueba' });
+    const response = await api(evento('POST', '/ia', {
+      prompt: 'hola',
+      schema: { description: 'x'.repeat(4_000) },
+    }));
+    expect(response.statusCode).toBe(400);
+    expect(json(response)).toEqual({ error: 'schema debe ser un objeto JSON de hasta 4,000 caracteres.' });
   });
 
   it('decodifica cuerpos base64 de Function URL', async () => {
